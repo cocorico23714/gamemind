@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  GameMind design tokens.
+  Layout concept: the coach's board. A cool whiteboard ground, ink type, and the two
+  marker colours every coach draws with — red for offense (O), blue for defense (X).
+  The 3D court is the only warm, saturated surface in the product, so it always reads
+  as the centerpiece. Shot-clock amber marks time, XP and anything "live".
+  Values are RGB triplets so Tailwind can apply alpha.
+*/
+:root {
+  --board: 238 241 244;
+  --panel: 255 255 255;
+  --ink: 17 23 36;
+  --mute: 90 99 116;
+  --line: 212 218 226;
+  --off: 212 52 36;
+  --def: 30 82 212;
+  --clock: 214 144 10;
+  --g-excellent: 16 128 84;
+  --g-good: 70 136 38;
+  --g-acceptable: 158 120 12;
+  --g-risky: 204 96 18;
+  --g-poor: 190 38 38;
+  --arena: 20 24 31;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --board: 12 15 21;
+    --panel: 21 25 33;
+    --ink: 232 236 242;
+    --mute: 148 157 172;
+    --line: 45 52 64;
+    --off: 255 104 84;
+    --def: 106 152 255;
+    --clock: 246 186 64;
+    --g-excellent: 52 196 132;
+    --g-good: 136 200 86;
+    --g-acceptable: 230 186 70;
+    --g-risky: 250 146 70;
+    --g-poor: 255 104 104;
+    --arena: 9 11 15;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --board: 12 15 21;
+  --panel: 21 25 33;
+  --ink: 232 236 242;
+  --mute: 148 157 172;
+  --line: 45 52 64;
+  --off: 255 104 84;
+  --def: 106 152 255;
+  --clock: 246 186 64;
+  --g-excellent: 52 196 132;
+  --g-good: 136 200 86;
+  --g-acceptable: 230 186 70;
+  --g-risky: 250 146 70;
+  --g-poor: 255 104 104;
+  --arena: 9 11 15;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: rgb(var(--board));
+  color: rgb(var(--ink));
+  font-family: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 10;
+  background: rgb(var(--board));
+}
+
+h1, h2, h3 { text-wrap: balance; }
+.display { font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: -0.005em; line-height: 0.92; font-weight: 700; }
+.eyebrow { font-family: 'Barlow Semi Condensed', Barlow, sans-serif; font-weight: 600; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(var(--mute)); }
+.font-mono { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.num { font-variant-numeric: tabular-nums; }
+.gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+:focus-visible { outline: 2px solid rgb(var(--def)); outline-offset: 2px; border-radius: 4px; }
+button { -webkit-tap-highlight-color: transparent; }
+
+/* Hairline divider used to separate sections instead of cards. */
+.rule { border-top: 1px solid rgb(var(--line)); }
+
+/* The court stage is always arena-dark, in both themes. */
+.arena { background: rgb(var(--arena)); }
+
+/* Scrollbar for side panels */
+.thin-scroll { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
