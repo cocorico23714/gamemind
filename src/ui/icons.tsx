@@ -139,3 +139,10 @@ export const IGlobe = ({ size, ...p }: P) => (
     <path d="M3 10h14M10 3c2.2 2 3 4.5 3 7s-.8 5-3 7c-2.2-2-3-4.5-3-7s.8-5 3-7z" />
   </svg>
 );
+
+export const IChat = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 16 14H9l-4 3v-3H4a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 4 4.5z" />
+    <path d="M6.5 8.5h7M6.5 11h4.5" />
+  </svg>
+);

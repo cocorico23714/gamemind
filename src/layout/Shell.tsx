@@ -1,9 +1,10 @@
+import { useFeedback } from '@/features/feedback/Feedback';
 import type { ReactNode } from 'react';
 import { useNav, type Tab } from '@/state/nav';
 import { useT } from '@/i18n';
 import { useProgress, userLevel } from '@/state/progress';
 import { useSettings } from '@/state/settings';
-import { IBook, ICourt, IJourney, IPen, IPerson, IToday, IFlame, IClipboard } from '@/ui/icons';
+import { IBook, ICourt, IJourney, IPen, IPerson, IToday, IFlame, IClipboard, IChat } from '@/ui/icons';
 
 const ITEMS: { tab: Tab; icon: (p: { size?: number }) => JSX.Element; key: string }[] = [
   { tab: 'today', icon: IToday, key: 'nav.today' },
@@ -72,6 +73,10 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             ))}
           </div>
+          <button onClick={() => useFeedback.getState().show()} className="flex h-10 w-full items-center gap-2.5 rounded border border-line px-2.5 text-[13.5px] font-semibold hover:border-ink/40">
+            <IChat size={18} />
+            {lang === 'fr' ? 'Donner mon avis' : 'Send feedback'}
+          </button>
           <p className="text-[11px] leading-snug text-mute">{t('test.banner')}</p>
         </div>
       </aside>
@@ -85,6 +90,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="num">{streak}</span>
           </span>
           <span className="text-mute num">{xp} XP</span>
+          <button onClick={() => useFeedback.getState().show()} className="inline-flex h-7 items-center gap-1 rounded-sm border border-line px-2 font-sans text-[12px] font-semibold" aria-label={lang === 'fr' ? 'Donner mon avis' : 'Send feedback'}>
+            <IChat size={15} />
+            {lang === 'fr' ? 'Avis' : 'Feedback'}
+          </button>
           <button onClick={() => set({ lang: lang === 'en' ? 'fr' : 'en' })} className="h-7 rounded-sm border border-line px-2 font-semibold uppercase" aria-label={t('prof.lang')}>
             {lang === 'en' ? 'FR' : 'EN'}
           </button>

@@ -1,3 +1,4 @@
+import { deviceProfile } from '@/three/device';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Lang, Level } from '@/engine/types';
@@ -29,9 +30,7 @@ const guessLang = (): Lang => {
 
 const guessQuality = (): 'high' | 'low' => {
   try {
-    const mem = (navigator as { deviceMemory?: number }).deviceMemory;
-    if (mem !== undefined && mem <= 3) return 'low';
-    return window.matchMedia('(max-width: 640px)').matches ? 'low' : 'high';
+    return deviceProfile().tier === 'low' ? 'low' : 'high';
   } catch {
     return 'high';
   }
@@ -51,6 +50,16 @@ export const useSettings = create<Settings>()(
       overlays: { lanes: false, drives: false, help: true, assign: false, mismatch: true, open: true },
       set: (p) => set(p),
     }),
-    { name: 'gamemind.settings', storage: safeStorage, version: 1 },
+    {
+      name: 'gamemind.settings',
+      storage: safeStorage,
+      version: 2,
+      // v2: graphics quality is re-detected (older builds could leave phones stuck on low).
+      migrate: (state, version) => {
+        const st = (state ?? {}) as Partial<Settings>;
+        if (version < 2) st.quality = guessQuality();
+        return st as Settings;
+      },
+    },
   ),
 );

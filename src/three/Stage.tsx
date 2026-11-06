@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import type { OrbitControls as OrbitImpl } from 'three-stdlib';
 import type { Scenario } from '@/engine/types';
 import type { Frozen } from '@/engine/resolve';
-import { afterShot, analyze, sampleBall, samplePlayer } from '@/engine/play';
+import { afterShot, analyze, sampleBall } from '@/engine/play';
+import { sampleAt } from '@/engine/spacing';
+import { deviceProfile } from './device';
 import { COURT } from '@/engine/court';
 import { Court } from './Court';
 import { Humanoid, ballState, frames } from './Humanoid';
@@ -48,7 +50,7 @@ function FrameDriver({ onEnd }: { onEnd?: () => void }) {
         }
       }
     }
-    for (const [id, keys] of Object.entries(clip.tracks)) frames[id] = samplePlayer(keys, t);
+    for (const id of Object.keys(clip.tracks)) frames[id] = sampleAt(clip, id, t);
     const holderNow = sampleBall(clip, t, (id) => frames[id]?.p ?? { x: 0, z: 6 }).holder;
     // Solid bodies: resolve contact before anything else reads positions.
     resolveBodies(frames, holderNow, t, Math.min(delta, 0.05) * (pb.playing ? pb.speed : 0.3));
@@ -440,12 +442,23 @@ export function Stage(props: StageProps) {
   const { scenario, frozen, showOverlays, camera, selected, onSelect, onEnd, onDrag, vision } = props;
   const focus = props.focus ?? scenario.user;
   const quality = useSettings((s) => s.quality);
-  const setSettings = useSettings((s) => s.set);
   const overlays = useSettings((s) => s.overlays);
   // Adaptive resolution: start at the device's pixel ratio (capped) and step down
   // when the frame rate drops; fall back to light graphics if it keeps dropping.
-  const maxDpr = quality === 'high' ? Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1) : 1.25;
+  const device = useMemo(() => deviceProfile(), []);
+  // If this device struggles, lighten the scene for this session only; it gets a fresh
+  // chance next time instead of being stuck on low graphics for good.
+  const [strained, setStrained] = useState(false);
+  const q: 'high' | 'low' = strained ? 'low' : quality;
+  const maxDpr = q === 'high' ? device.maxDpr : Math.min(device.maxDpr, device.mobile ? 1.0 : 1.25);
   const [dpr, setDpr] = useState(maxDpr);
+  // Stop drawing while the tab or app is in the background: saves the battery on phones.
+  const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const on = () => setVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
   const [hover, setHover] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const userIsOffense = scenario.players.find((p) => p.id === scenario.user)?.team === 'O';
@@ -462,10 +475,11 @@ export function Stage(props: StageProps) {
 
   return (
     <Canvas
-      shadows={quality === 'high'}
+      shadows={q === 'high'}
       dpr={dpr}
+      frameloop={visible ? 'always' : 'never'}
       camera={{ position: [0, 9, 22], fov: 42, near: 0.1, far: 120 }}
-      gl={{ antialias: quality === 'high', powerPreference: 'high-performance' }}
+      gl={{ antialias: q === 'high' && dpr < 1.9, powerPreference: 'high-performance' }}
       onPointerMissed={() => onSelect(null)}
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -479,8 +493,8 @@ export function Stage(props: StageProps) {
         onDecline={() => setDpr((d) => Math.max(0.7, Math.round((d - 0.25) * 100) / 100))}
         onIncline={() => setDpr((d) => Math.min(maxDpr, Math.round((d + 0.25) * 100) / 100))}
         onFallback={() => {
-          setDpr(0.75);
-          if (quality === 'high') setSettings({ quality: 'low' });
+          setDpr(device.mobile ? 0.8 : 0.9);
+          setStrained(true);
         }}
       />
       <Suspense fallback={null}>
@@ -489,17 +503,17 @@ export function Stage(props: StageProps) {
         <directionalLight
           position={[-6, 16, 10]}
           intensity={1.35}
-          castShadow={quality === 'high'}
-          shadow-mapSize={[1024, 1024]}
+          castShadow={q === 'high'}
+          shadow-mapSize={[device.shadowMap, device.shadowMap]}
           shadow-camera-left={-12}
           shadow-camera-right={12}
           shadow-camera-top={12}
           shadow-camera-bottom={-12}
           shadow-bias={-0.0004}
         />
-        <spotLight position={[0, 14, 6]} angle={0.9} penumbra={0.8} intensity={quality === 'high' ? 60 : 30} distance={40} decay={1.6} />
+        <spotLight position={[0, 14, 6]} angle={0.9} penumbra={0.8} intensity={q === 'high' ? 60 : 30} distance={40} decay={1.6} />
         <FrameDriver onEnd={onEnd} />
-        <Court quality={quality} />
+        <Court quality={q} />
         {scenario.players.map((p) => (
           <Humanoid
             key={p.id}
@@ -509,7 +523,7 @@ export function Stage(props: StageProps) {
             isUser={p.id === scenario.user}
             hidden={camera === 'eyes' && props.focus === p.id}
             selected={selected === p.id}
-            quality={quality}
+            quality={q}
             onSelect={(id) => {
               if (onDrag) setDragging(id);
               onSelect(id);

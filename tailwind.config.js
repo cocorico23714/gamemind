@@ -4,6 +4,8 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      // Phones held sideways: short and wide. The read screen goes side by side.
+      screens: { land: { raw: '(orientation: landscape) and (max-height: 540px)' } },
       colors: {
         board: v('board'), panel: v('panel'), ink: v('ink'), mute: v('mute'), line: v('line'),
         off: v('off'), def: v('def'), clock: v('clock'),

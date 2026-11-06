@@ -6,9 +6,16 @@ import { COURT, dist, spot, toward } from './court';
 import { DEFENSE } from './difficulty';
 import { disguisePositions, freeze, type Frozen } from './resolve';
 import { trackDefenders, type AnimWindow } from './choreo';
+import { applySpacing, holderAt } from './spacing';
+import { inferCoverage, offBallScreen, pickAndRoll, type PnrCast } from './pnr';
 import type { Anim, BallSeg, Bi, Clip, Key, Level, Mark, PassType, Response, Scenario, SetupOp, Vec2 } from './types';
 
-const SPEED: Partial<Record<Anim, number>> = { run: 5.2, jog: 3.2, slide: 2.8, dribble: 4.4, closeout: 4.6, screen: 3.2, post: 2.2, box: 2, contest: 3.5 };
+/** Cruise speed for each way of moving, m/s. */
+const SPEED: Partial<Record<Anim, number>> = { run: 5.4, jog: 3.2, slide: 2.6, dribble: 4.6, closeout: 5.2, screen: 3.2, post: 2.2, box: 2, contest: 3.5 };
+/** Fastest a player can go in each, m/s. A forced move that would need more arrives late instead. */
+const VMAX: Partial<Record<Anim, number>> = { run: 7.4, jog: 4.4, slide: 3.6, dribble: 6.4, closeout: 7.0, screen: 4.4, post: 3, box: 3, contest: 5 };
+/** Acceleration of an athlete from a standstill, m/s². */
+const ACCEL = 7.5;
 const PASS_SPEED: Record<PassType, number> = { chest: 13, kick: 14, skip: 13.5, bounce: 9.5, lob: 8, pocket: 10, dump: 10 };
 
 export class ClipBuilder {
@@ -25,6 +32,8 @@ export class ClipBuilder {
   /** Players given explicit actions; everyone else is choreographed afterwards. */
   touched = new Set<string>();
   windows: AnimWindow[] = [];
+  /** Pairs meant to make contact (a screen, a trap), allowed to touch. */
+  contacts: [string, string][] = [];
 
   constructor(pos: Record<string, Vec2>, holder: string | null, teams: Record<string, 'O' | 'D'>) {
     this.holder = holder;
@@ -54,21 +63,82 @@ export class ClipBuilder {
     return id === this.holder ? 'dribble' : this.rest[id];
   }
 
+  /**
+   * A new action that starts while the player is still travelling interrupts the old
+   * one where he actually is at that moment, instead of teleporting him to its end.
+   */
+  private interrupt(id: string, t: number) {
+    if ((this.busyUntil[id] ?? 0) <= t + 1e-3) return;
+    const tr = this.tracks[id];
+    let p = tr[tr.length - 1].p;
+    let anim = tr[tr.length - 1].anim;
+    for (let i = 0; i < tr.length - 1; i++) {
+      if (t >= tr[i].t && t <= tr[i + 1].t) {
+        const u = (t - tr[i].t) / Math.max(1e-6, tr[i + 1].t - tr[i].t);
+        p = { x: tr[i].p.x + (tr[i + 1].p.x - tr[i].p.x) * u, z: tr[i].p.z + (tr[i + 1].p.z - tr[i].p.z) * u };
+        anim = tr[i].anim;
+        break;
+      }
+    }
+    while (tr.length > 1 && tr[tr.length - 1].t > t) tr.pop();
+    tr.push({ t, p: { ...p }, anim });
+    this.pos[id] = { ...p };
+    this.busyUntil[id] = t;
+  }
+
   /** Move a player. Returns the time the move ends. */
   move(id: string, to: Vec2, anim: Anim = 'run', at = this.t, dur?: number): number {
+    this.interrupt(id, Math.max(at, 0));
     const from = this.pos[id];
     const start = Math.max(at, 0);
     const d = dist(from, to);
-    const time = dur ?? Math.max(0.25, d / (SPEED[anim] ?? 4));
+    if (d < 0.02) return this.pose(id, anim === 'contest' || anim === 'box' ? anim : this.restAnim(id), start, dur ?? 0.2);
+    // Arms go up for a contest only on arrival; on the way he runs.
+    const arrive: Anim | null = anim === 'contest' || anim === 'box' ? anim : null;
+    if (arrive) anim = d > 1.2 ? 'closeout' : 'slide';
+    // A defender asked to cover ground faster than he can shuffle turns and runs.
+    if (dur !== undefined && anim === 'slide' && d / Math.max(0.05, dur) > 3.2) anim = 'run';
+    const v = SPEED[anim] ?? 4;
+    // Starting and stopping cost time: a body reaches cruise speed in about v/a seconds.
+    const natural = Math.max(0.3, d / v + Math.min(v / ACCEL, Math.sqrt(d / ACCEL)));
+    const time = dur !== undefined ? Math.max(dur, (d / (VMAX[anim] ?? 6)) * 1.5, 0.2) : natural;
     this.touched.add(id);
     this.key(id, start, from, anim);
-    this.key(id, start + time, to, anim === 'screen' ? 'screen' : this.restAnim(id));
+    this.key(id, start + time, to, arrive ?? (anim === 'screen' ? 'screen' : this.restAnim(id)));
     this.pos[id] = { ...to };
     this.busyUntil[id] = start + time;
     return start + time;
   }
 
+  /**
+   * Travel through waypoints without stopping at each one: accelerate once, carry
+   * speed through the turns (the sampler curves them), decelerate once at the end.
+   */
+  path(id: string, pts: Vec2[], anim: Anim = 'run', at = this.t, speeds: number[] = []): number {
+    this.interrupt(id, Math.max(at, 0));
+    if (pts.length && dist(pts[0], this.pos[id]) < 1.2) pts = [{ ...this.pos[id] }, ...pts.slice(1)];
+    const way = pts.filter((p, i) => i === 0 || dist(p, pts[i - 1]) > 0.08);
+    if (dist(way[0], this.pos[id]) > 0.08) way.unshift({ ...this.pos[id] });
+    if (way.length < 2) return this.pose(id, this.restAnim(id), at, 0.2);
+    this.touched.add(id);
+    let t = Math.max(at, 0);
+    this.key(id, t, way[0], anim);
+    for (let i = 1; i < way.length; i++) {
+      const d = dist(way[i - 1], way[i]);
+      const v = Math.min(speeds[i - 1] ?? SPEED[anim] ?? 4, VMAX[anim] ?? 6);
+      let dt = d / v;
+      if (i === 1) dt += Math.min(0.5 * v / ACCEL, Math.sqrt(d / ACCEL));
+      if (i === way.length - 1) dt += Math.min(0.5 * v / ACCEL, Math.sqrt(d / ACCEL));
+      t += Math.max(0.15, dt);
+      this.key(id, t, way[i], i === way.length - 1 ? this.restAnim(id) : anim);
+    }
+    this.pos[id] = { ...way[way.length - 1] };
+    this.busyUntil[id] = t;
+    return t;
+  }
+
   pose(id: string, anim: Anim, at = this.t, dur = 0.5): number {
+    this.interrupt(id, at);
     const p = this.pos[id];
     this.touched.add(id);
     this.key(id, at, p, anim);
@@ -93,6 +163,9 @@ export class ClipBuilder {
     const a = this.pos[from];
     const b = this.pos[to];
     const flight = dist(a, b) / PASS_SPEED[type] + (type === 'lob' ? 0.35 : 0);
+    // Lead the receiver: the ball arrives as he arrives, never before he gets there.
+    if ((this.busyUntil[to] ?? 0) > at + flight) at = this.busyUntil[to] - flight;
+    if ((this.busyUntil[from] ?? 0) > at) at = this.busyUntil[from];
     if (this.holder) this.ball.push({ t0: this.holdStart, t1: at, type: 'hold', holder: this.holder });
     this.pose(from, 'pass', at, 0.3);
     this.ball.push({ t0: at, t1: at + flight, type: 'pass', from, to, pass: type });
@@ -109,6 +182,8 @@ export class ClipBuilder {
     const a = this.pos[from];
     const b = this.pos[by];
     const flight = dist(a, b) / 12;
+    // He picks it off when he gets there, not before.
+    if ((this.busyUntil[by] ?? 0) > at + flight) at = this.busyUntil[by] - flight;
     if (this.holder) this.ball.push({ t0: this.holdStart, t1: at, type: 'hold', holder: this.holder });
     this.pose(from, 'pass', at, 0.3);
     this.ball.push({ t0: at, t1: at + flight, type: 'pass', from, to: by, pass: 'chest' });
@@ -157,6 +232,16 @@ export class ClipBuilder {
   }
 }
 
+/** Handler, screener and their defenders, plus the low man, for a pick-and-roll. */
+function castOf(s: Scenario, f: Frozen, handler: string, screener: string): PnrCast {
+  const guard = (o: string) => s.players.find((p) => p.team === 'D' && p.guards === o)?.id;
+  const lows = Object.entries(f.dp.defense).filter(([, d]) => d.role === 'low').map(([id]) => id);
+  const sp = f.pos[screener];
+  const low = lows.sort((a, z) => dist(f.pos[a], COURT.rim) - dist(f.pos[z], COURT.rim))[0];
+  void sp;
+  return { handler, screener, hd: guard(handler), sd: guard(screener), low };
+}
+
 const teamsOf = (s: Scenario) => Object.fromEntries(s.players.map((p) => [p.id, p.team])) as Record<string, 'O' | 'D'>;
 
 /** The lead-in: from the starting look to the decision freeze. */
@@ -169,6 +254,33 @@ export function setupClip(s: Scenario, off: Level, def: Level): { clip: Clip; fr
     start[p.id] = disguise[p.id] ?? (ref ? spot(ref) : { ...frozen.pos[p.id] });
   }
   const holder = s.startBall ?? frozen.ball;
+  // A pick-and-roll in the setup starts before the screen: the handler on the far side
+  // of it with his man in front of him, the big with the screener.
+  for (let i = 0; i < s.setup.length - 1; i++) {
+    const op = s.setup[i];
+    const nx = s.setup[i + 1];
+    if (op.op !== 'screen' || nx.op !== 'together' || !holder) continue;
+    const drib = nx.ops.find((o) => o.op === 'dribble' && o.id === holder);
+    if (!drib || drib.op !== 'dribble') continue;
+    const sc = spot(op.at);
+    const ex = spot(drib.to);
+    const ax = sc.x - COURT.rim.x;
+    const az = sc.z - COURT.rim.z;
+    const al = Math.hypot(ax, az) || 1;
+    const away = { x: ax / al, z: az / al };
+    const e = { x: ex.x - sc.x, z: ex.z - sc.z };
+    const ea = e.x * away.x + e.z * away.z;
+    let lat = { x: e.x - away.x * ea, z: e.z - away.z * ea };
+    const ll = Math.hypot(lat.x, lat.z);
+    lat = ll < 0.2 ? { x: Math.sign(ex.x - sc.x || 1), z: 0 } : { x: lat.x / ll, z: lat.z / ll };
+    const guard = (o: string) => s.players.find((p) => p.team === 'D' && p.guards === o)?.id;
+    if (!s.start?.[holder]) start[holder] = { x: Math.max(-6.8, Math.min(6.8, sc.x - lat.x * 1.3 + away.x * 0.85)), z: Math.min(12.5, sc.z - lat.z * 1.3 + away.z * 0.85) };
+    const hd = guard(holder);
+    if (hd && !s.start?.[hd]) start[hd] = toward(start[holder], COURT.rim, 1.0);
+    const sd = guard(op.id);
+    if (sd && !s.start?.[sd]) start[sd] = toward(start[op.id], COURT.rim, 1.5);
+    break;
+  }
   const b = new ClipBuilder(start, holder, teamsOf(s));
   const runOp = (op: SetupOp, at: number): number => {
     switch (op.op) {
@@ -192,7 +304,32 @@ export function setupClip(s: Scenario, off: Level, def: Level): { clip: Clip; fr
     }
   };
   let t = 0.4;
-  for (const op of s.setup) t = runOp(op, t);
+  for (let i = 0; i < s.setup.length; i++) {
+    const op = s.setup[i];
+    const nx = s.setup[i + 1];
+    // A screen followed by the handler dribbling off it is a pick-and-roll: stage it.
+    if (op.op === 'screen' && nx?.op === 'together' && b.holder) {
+      const drib = nx.ops.find((o) => o.op === 'dribble' && o.id === b.holder);
+      const sMove = nx.ops.find((o) => o.op === 'move' && o.id === op.id);
+      if (drib && drib.op === 'dribble') {
+        const cast = castOf(s, frozen, b.holder, op.id);
+        const screenAt = spot(op.at);
+        const r = pickAndRoll(b, cast, {
+          coverage: inferCoverage(frozen.pos, cast, screenAt),
+          screenAt,
+          exitTo: spot(drib.to),
+          action: sMove && sMove.op === 'move' ? (dist(spot(sMove.to), COURT.rim) > 6.2 ? 'pop' : 'roll') : 'stay',
+          screenerTo: sMove && sMove.op === 'move' ? spot(sMove.to) : undefined,
+          at: t,
+        });
+        for (const o of nx.ops) if (o !== drib && o !== sMove) runOp(o, t);
+        t = Math.max(r.tEnd, r.sEnd);
+        i++;
+        continue;
+      }
+    }
+    t = runOp(op, t);
+  }
   b.t = t;
   // Settle: everyone to the resolved freeze, defenders slide, the disguise drops late.
   const settleAt = b.sync();
@@ -213,10 +350,13 @@ export function setupClip(s: Scenario, off: Level, def: Level): { clip: Clip; fr
     s.players.filter((p) => p.team === 'D' && !scriptedD.has(p.id)).map((p) => p.id),
     { react: D.react * 0.6, helpDepth: D.helpDepth, endAt: frozen.pos },
   );
+  applySpacing(clip, { pinEnd: true, holderAt: (t) => holderAt(clip, t), contact: b.contacts });
   return { clip, frozen };
 }
 
 export interface Outcome {
+  /** The option that was chosen (lets the clip stage coverages and actions). */
+  option?: string;
   resp: Response;
   made: boolean;
   turnover: boolean;
@@ -242,6 +382,7 @@ export function consequenceClip(f: Frozen, out: Outcome, nextFrozen?: Frozen): C
   const done = (extra: number, endAt?: Record<string, Vec2>) => {
     const clip = b.build(extra);
     trackDefenders(clip, f.players, defenders.filter((id) => !b.touched.has(id)), { react: D.react, helpDepth: D.helpDepth, endAt, windows: b.windows });
+    applySpacing(clip, { pinEnd: !!endAt, holderAt: (t) => holderAt(clip, t), contact: b.contacts });
     return clip;
   };
 
@@ -265,6 +406,46 @@ export function consequenceClip(f: Frozen, out: Outcome, nextFrozen?: Frozen): C
 
   const handler = f.ball;
   const onBall = f.guardOf[handler];
+
+  // A coverage call: the pick-and-roll is played out with that coverage first.
+  const chosen = out.option ? f.dp.options.find((o) => o.id === out.option) : undefined;
+  if (chosen?.action.kind === 'coverage' && !out.stopped) {
+    const offense = s.players.filter((p) => p.team === 'O' && p.id !== handler).map((p) => p.id);
+    const bigs = offense.filter((id) => (f.players[id].pos === 'C' || f.players[id].pos === 'PF') && dist(f.pos[id], f.pos[handler]) < 3.6);
+    const screener = (bigs.length ? bigs : offense).sort((a, z) => dist(f.pos[a], f.pos[handler]) - dist(f.pos[z], f.pos[handler]))[0];
+    const cast = castOf(s, f, handler, screener);
+    const k = r.key;
+    const action = k === 'resp.pop' ? 'pop' : k === 'resp.shortroll' || k === 'resp.4v3' ? 'shortroll' : 'roll';
+    const sAt = f.pos[screener];
+    let exitTo: Vec2 | undefined;
+    if (r.actor === handler && r.shot === 'pullup3') {
+      const away = { x: sAt.x - COURT.rim.x, z: sAt.z - COURT.rim.z };
+      const l = Math.hypot(away.x, away.z) || 1;
+      const side = Math.sign(sAt.x - f.pos[handler].x || 1);
+      exitTo = { x: sAt.x + side * 1.5 + (away.x / l) * 0.35, z: sAt.z + (away.z / l) * 0.35 };
+    } else if (r.actor === handler && r.shot === 'pullup2' && r.at) exitTo = r.at;
+    const screenerTo = r.actor === screener && r.at ? r.at : undefined;
+    const res = pickAndRoll(b, cast, { coverage: chosen.action.coverage, action, screenerTo, exitTo, at: b.t });
+    if (k === 'resp.postsmall') b.pose(screener, 'post', res.sEnd, 0.8);
+    b.t = res.tEnd + 0.05;
+  }
+
+  // An off-ball screen: the cutter comes off it, his defender chases the chosen way.
+  if (chosen?.action.kind === 'chase' && !out.stopped) {
+    const me = s.user;
+    const X = f.players[me]?.guards;
+    if (X) {
+      const screener = s.players.filter((p) => p.team === 'O' && p.id !== X && p.id !== f.ball).map((p) => p.id).sort((a, z) => dist(f.pos[a], f.pos[X]) - dist(f.pos[z], f.pos[X]))[0];
+      const sd = f.guardOf[screener];
+      const cutTo = r.actor === X && r.at ? r.at : spot('rightWing');
+      const res = offBallScreen(b, { cutter: X, screener, xd: me, sd }, chosen.action.style, cutTo, b.t);
+      if (r.actor === screener && r.at) {
+        b.move(screener, r.at, 'run', res.tq + 0.2);
+        b.pose(screener, 'post', b.busyUntil[screener], 0.8);
+      }
+      b.t = Math.max(b.t, res.tq);
+    }
+  }
 
   if (out.stopped) {
     const t = toward(f.pos[handler], COURT.rim, 1.4);
@@ -334,6 +515,14 @@ export function consequenceClip(f: Frozen, out: Outcome, nextFrozen?: Frozen): C
     b.sync();
     return done(0.5);
   } else {
+    // A finish or a pull-up away from where he stands: he drives there first.
+    if (!r.drive && r.at && r.shot && r.shot !== 'three' && r.shot !== 'pullup3' && dist(b.pos[shooter], r.at) > 1.2) {
+      const target = r.shot === 'rim' ? toward(r.at, b.pos[shooter], 0.5) : r.at;
+      const gd = s.players.filter((p) => p.team === 'D').map((p) => p.id).sort((a, z) => dist(b.pos[a], b.pos[shooter]) - dist(b.pos[z], b.pos[shooter]))[0];
+      const end = b.move(shooter, target, 'dribble', b.t);
+      if (gd && dist(b.pos[gd], b.pos[shooter]) < 2.5) b.move(gd, toward(target, b.pos[gd], 0.75), 'run', b.t + D.react * 0.5, end - b.t - D.react * 0.3);
+      b.t = end;
+    }
     // Shooter is the handler: closest defender contests.
     const near = s.players.filter((p) => p.team === 'D').map((p) => ({ id: p.id, d: dist(b.pos[p.id], b.pos[shooter]) })).sort((a, z) => a.d - z.d)[0];
     if (near && near.d > 0.8) b.move(near.id, toward(b.pos[shooter], COURT.rim, 0.7 + (1 - D.contest)), 'contest', b.t, 0.5);

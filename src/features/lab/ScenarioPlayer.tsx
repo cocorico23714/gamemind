@@ -10,7 +10,8 @@ import { useSettings } from '@/state/settings';
 import { useNav } from '@/state/nav';
 import { CONCEPT_BY_ID } from '@/content/curriculum';
 import { GradePill, IconButton } from '@/ui/kit';
-import { ICamera, IClipboard, IClose, IEye, IPause, IPlay, IReplay, IChevron } from '@/ui/icons';
+import { ICamera, IChat, IClipboard, IClose, IEye, IPause, IPlay, IReplay, IChevron } from '@/ui/icons';
+import { useFeedback } from '@/features/feedback/Feedback';
 import { useRun, staticClip, type Phase } from './useRun';
 import { autoScouting, headline } from '@/engine/scouting';
 import type { Frozen } from '@/engine/resolve';
@@ -89,10 +90,13 @@ function Controls({ phase }: { phase: Phase }) {
           usePlayback.getState().pause();
           usePlayback.getState().setT(parseFloat(e.target.value));
         }}
-        className="mx-1 h-1 w-24 cursor-pointer accent-[#f2b33d] sm:w-40"
+        className="mx-1 h-1 w-20 cursor-pointer accent-[#f2b33d] sm:w-40"
       />
+      <button onClick={() => usePlayback.getState().setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} className="h-8 min-w-[40px] rounded-sm bg-white/10 px-1.5 font-mono text-[11px] text-white sm:hidden land:!block" aria-label="speed">
+        {t('play.speedLabel', { n: speed })}
+      </button>
       {SPEEDS.map((s) => (
-        <button key={s} onClick={() => usePlayback.getState().setSpeed(s)} className={`h-8 rounded-sm px-1.5 font-mono text-[11px] ${speed === s ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}>
+        <button key={s} onClick={() => usePlayback.getState().setSpeed(s)} className={`hidden h-8 rounded-sm px-1.5 font-mono text-[11px] sm:block land:!hidden ${speed === s ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}>
           {t('play.speedLabel', { n: s })}
         </button>
       ))}
@@ -635,6 +639,10 @@ function FeedbackPanel({ run, scenario, onExit, finishLabel }: { run: ReturnType
           </button>
         )}
       </div>
+      <button onClick={() => { usePlayback.getState().pause(); useFeedback.getState().show(); }} className="inline-flex items-center gap-1.5 self-start text-[12.5px] text-white/50 hover:text-white/85">
+        <IChat size={15} />
+        {tr({ en: 'Something looked wrong in this play? Tell us', fr: 'Quelque chose clochait dans cette action ? Dites-le-nous' })}
+      </button>
     </div>
   );
 }
@@ -822,6 +830,9 @@ export function ScenarioPlayer({ scenario, off, def, record = true, finishLabel,
           <IconButton dark label={t('play.camera')} onClick={() => setMenu(menu === 'camera' ? null : 'camera')}>
             <ICamera size={18} />
           </IconButton>
+          <IconButton dark label={tr({ en: 'Send feedback', fr: 'Donner mon avis' })} onClick={() => { usePlayback.getState().pause(); useFeedback.getState().show(); }}>
+            <IChat size={18} />
+          </IconButton>
           <Popover open={menu === 'camera'} onClose={() => setMenu(null)} className="right-0 top-11 max-h-[78vh] w-[min(340px,calc(100vw-24px))] overflow-y-auto p-2.5">
             <div className="eyebrow px-1 !text-white/45">{tr({ en: 'Court views', fr: 'Vues du terrain' })}</div>
             <div className="mt-1.5 grid grid-cols-2 gap-1">
@@ -884,7 +895,7 @@ export function ScenarioPlayer({ scenario, off, def, record = true, finishLabel,
         </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row land:flex-row">
         {/* Court */}
         <div className="relative min-h-0 flex-1">
           <Stage
@@ -932,29 +943,30 @@ export function ScenarioPlayer({ scenario, off, def, record = true, finishLabel,
               </div>
             )}
           </AnimatePresence>
-          <div className="absolute bottom-3 left-3 z-10" style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-            <div className="flex flex-wrap items-center gap-2">
-              <Controls phase={run.phase} />
-              {run.phase === 'feedback' && !whatIf && (
-                <button onClick={() => { usePlayback.getState().pause(); setWhatIf(JSON.parse(JSON.stringify(scenario))); setCamera('overhead'); }} className="h-10 rounded border border-[#f2b33d]/40 bg-black/55 px-3 text-[12.5px] font-semibold text-[#f2b33d] backdrop-blur-sm hover:bg-white/10">
-                  {tr({ en: 'What if…', fr: 'Et si…' })}
-                </button>
-              )}
-              {run.phase !== 'decide' && !whatIf && (
-                <button onClick={startTour} className="h-10 rounded border border-white/10 bg-black/55 px-3 text-[12.5px] font-semibold text-white backdrop-blur-sm hover:bg-white/10">
-                  {tr({ en: 'Perspective tour', fr: 'Tour des perspectives' })}
-                </button>
-              )}
-            </div>
+          <div className="absolute bottom-2 left-2 z-10 sm:bottom-3 sm:left-3" style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+            <Controls phase={run.phase} />
+          </div>
+          <div className="absolute right-2 top-2 z-10 flex flex-col items-end gap-1.5 sm:bottom-3 sm:right-3 sm:top-auto sm:flex-row land:!bottom-auto land:!top-2">
+            {run.phase === 'feedback' && !whatIf && (
+              <button onClick={() => { usePlayback.getState().pause(); setWhatIf(JSON.parse(JSON.stringify(scenario))); setCamera('overhead'); }} className="h-9 rounded border border-[#f2b33d]/40 bg-black/60 px-2.5 text-[12px] font-semibold text-[#f2b33d] backdrop-blur-sm hover:bg-white/10 sm:h-10 sm:px-3 sm:text-[12.5px]">
+                {tr({ en: 'What if…', fr: 'Et si…' })}
+              </button>
+            )}
+            {run.phase !== 'decide' && !whatIf && !locked && (
+              <button onClick={startTour} className="h-9 rounded border border-white/10 bg-black/60 px-2.5 text-[12px] font-semibold text-white backdrop-blur-sm hover:bg-white/10 sm:h-10 sm:px-3 sm:text-[12.5px]">
+                <span className="sm:hidden land:!inline">{tr({ en: 'Tour', fr: 'Tour' })}</span>
+                <span className="hidden sm:inline land:!hidden">{tr({ en: 'Perspective tour', fr: 'Tour des perspectives' })}</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Panel: right column on desktop, bottom sheet on phones */}
         <aside
-          className={`thin-scroll relative z-10 shrink-0 overflow-y-auto border-white/[0.08] bg-[#10141b] lg:h-auto lg:w-[400px] lg:border-l xl:w-[430px] ${sheetOpen ? 'max-h-[56vh]' : 'max-h-[64px]'} border-t lg:max-h-none lg:border-t-0`}
+          className={`thin-scroll relative z-10 shrink-0 overflow-y-auto border-white/[0.08] bg-[#10141b] lg:h-auto lg:w-[400px] lg:border-l xl:w-[430px] ${sheetOpen ? 'max-h-[44vh] sm:max-h-[40vh]' : 'max-h-[64px]'} border-t lg:max-h-none lg:border-t-0 land:!max-h-none land:w-[44%] land:border-l land:border-t-0`}
           style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         >
-          <button onClick={() => setSheetOpen((o) => !o)} className="sticky top-0 z-10 flex w-full justify-center bg-[#10141b] pb-1 pt-2 lg:hidden" aria-label="toggle panel">
+          <button onClick={() => setSheetOpen((o) => !o)} className="sticky top-0 z-10 flex w-full justify-center bg-[#10141b] pb-1 pt-2 lg:hidden land:hidden" aria-label="toggle panel">
             <span className="h-1 w-10 rounded-full bg-white/25" />
           </button>
           <div className="p-4 pt-2 lg:p-5">{panelBody}</div>

@@ -10,6 +10,10 @@ import type { Outcome } from './timeline';
  * decides make or miss, so the same good decision can produce a miss.
  */
 export function sampleOutcome(oe: OptionEval, rand: () => number): Outcome {
+  return { ...pick(oe, rand), option: oe.optionId };
+}
+
+function pick(oe: OptionEval, rand: () => number): Outcome {
   if (oe.cont) return { resp: oe.responses[0], made: false, turnover: false, advanced: true, stopped: false };
   if (oe.next && oe.pAdvance !== undefined) {
     if (rand() < oe.pAdvance) return { resp: oe.responses[0], made: false, turnover: false, advanced: true, stopped: false };
@@ -38,19 +42,66 @@ export interface PlayerFrame {
   heading: number;
 }
 
-export function samplePlayer(keys: { t: number; p: Vec2; anim: Anim }[], t: number): PlayerFrame {
+type K = { t: number; p: Vec2; anim: Anim };
+
+/**
+ * Velocity a player carries through key i. Zero where he starts, stops or reverses,
+ * so every move accelerates and decelerates like a body; otherwise the average of the
+ * two segments, capped so the path never overshoots its waypoints.
+ */
+function tangent(keys: K[], i: number): Vec2 {
+  if (i <= 0 || i >= keys.length - 1) return { x: 0, z: 0 };
+  const a = keys[i - 1];
+  const b = keys[i];
+  const c = keys[i + 1];
+  const din = { x: b.p.x - a.p.x, z: b.p.z - a.p.z };
+  const dout = { x: c.p.x - b.p.x, z: c.p.z - b.p.z };
+  const lin = Math.hypot(din.x, din.z);
+  const lout = Math.hypot(dout.x, dout.z);
+  if (lin < 0.04 || lout < 0.04) return { x: 0, z: 0 };
+  const tin = Math.max(1e-3, b.t - a.t);
+  const tout = Math.max(1e-3, c.t - b.t);
+  const cos = (din.x * dout.x + din.z * dout.z) / (lin * lout);
+  if (cos < -0.1) return { x: 0, z: 0 }; // a real change of direction: plant and push off
+  const m = { x: (c.p.x - a.p.x) / (tin + tout), z: (c.p.z - a.p.z) / (tin + tout) };
+  const cap = Math.min(lin / tin, lout / tout) * (0.55 + 0.45 * Math.max(0, cos));
+  const lm = Math.hypot(m.x, m.z);
+  return lm > cap ? { x: (m.x / lm) * cap, z: (m.z / lm) * cap } : m;
+}
+
+export function samplePlayer(keys: K[], t: number): PlayerFrame {
   if (t <= keys[0].t) return { p: keys[0].p, anim: keys[0].anim, phase: 0, since: 0, speed: 0, heading: NaN };
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i];
     const b = keys[i + 1];
     if (t >= a.t && t < b.t) {
-      const u = (t - a.t) / Math.max(1e-6, b.t - a.t);
-      const p = { x: a.p.x + (b.p.x - a.p.x) * u, z: a.p.z + (b.p.z - a.p.z) * u };
+      const T = Math.max(1e-6, b.t - a.t);
+      const u = (t - a.t) / T;
+      // Cubic Hermite: positions and velocities are continuous across keys.
+      const m0 = tangent(keys, i);
+      const m1 = tangent(keys, i + 1);
+      const u2 = u * u;
+      const u3 = u2 * u;
+      const h00 = 2 * u3 - 3 * u2 + 1;
+      const h10 = u3 - 2 * u2 + u;
+      const h01 = -2 * u3 + 3 * u2;
+      const h11 = u3 - u2;
+      const p = {
+        x: h00 * a.p.x + h10 * T * m0.x + h01 * b.p.x + h11 * T * m1.x,
+        z: h00 * a.p.z + h10 * T * m0.z + h01 * b.p.z + h11 * T * m1.z,
+      };
+      const d00 = 6 * u2 - 6 * u;
+      const d10 = 3 * u2 - 4 * u + 1;
+      const d01 = -6 * u2 + 6 * u;
+      const d11 = 3 * u2 - 2 * u;
+      const vx = (d00 * a.p.x + d01 * b.p.x) / T + d10 * m0.x + d11 * m1.x;
+      const vz = (d00 * a.p.z + d01 * b.p.z) / T + d10 * m0.z + d11 * m1.z;
+      const speed = Math.hypot(vx, vz);
       const d = dist(a.p, b.p);
-      const speed = d / Math.max(1e-6, b.t - a.t);
       let start = a.t;
       for (let j = i; j > 0 && keys[j - 1].anim === a.anim; j--) start = keys[j - 1].t;
-      return { p, anim: a.anim, phase: u, since: t - start, speed, heading: d > 0.05 ? Math.atan2(b.p.x - a.p.x, b.p.z - a.p.z) : NaN };
+      const heading = speed > 0.05 ? Math.atan2(vx, vz) : d > 0.05 ? Math.atan2(b.p.x - a.p.x, b.p.z - a.p.z) : NaN;
+      return { p, anim: a.anim, phase: u, since: t - start, speed, heading };
     }
   }
   const l = keys[keys.length - 1];

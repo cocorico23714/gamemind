@@ -59,6 +59,7 @@ export function trackDefenders(
     const manTr = man ? clip.tracks[man] : undefined;
     const keys: Key[] = [];
     let p = { ...start };
+    const vel = { x: 0, z: 0 };
     const off0 = manTr ? { x: start.x - manTr[0].p.x, z: start.z - manTr[0].p.z } : { x: 0, z: 0 };
     const manEnd = manTr ? samplePlayer(manTr, T).p : undefined;
     const off1 = end && manEnd ? { x: end.x - manEnd.x, z: end.z - manEnd.z } : off0;
@@ -85,19 +86,55 @@ export function trackDefenders(
       }
       // Blend into the exact decision position at the end of a setup.
       if (end && t > T * 0.85) target = lerp(target, end, smooth(clamp((t - T * 0.85) / (T * 0.15))));
-      const maxStep = 6.2 * dt;
-      const d = dist(p, target);
-      const next = d > maxStep ? toward(p, target, maxStep) : target;
-      const anim = keys.length ? animFor(p, next, dt, ball.p, next) : (tr[0].anim as Anim);
-      keys.push({ t: Math.min(t, T), p: { ...next }, anim });
+      // A body, not a cursor: he wants to close the gap in about a third of a second,
+      // but his velocity can only change as fast as his legs can push (≈9 m/s²).
+      const want = { x: (target.x - p.x) / 0.35, z: (target.z - p.z) / 0.35 };
+      const wl = Math.hypot(want.x, want.z);
+      if (wl > 6.4) { want.x *= 6.4 / wl; want.z *= 6.4 / wl; }
+      const dvx = want.x - vel.x;
+      const dvz = want.z - vel.z;
+      const dvl = Math.hypot(dvx, dvz);
+      const maxDv = 9 * dt;
+      const k = dvl > maxDv ? maxDv / dvl : 1;
+      vel.x += dvx * k;
+      vel.z += dvz * k;
+      const next = { x: p.x + vel.x * dt, z: p.z + vel.z * dt };
+      keys.push({ t: Math.min(t, T), p: { ...next }, anim: 'stance' });
       p = next;
     }
-    if (end) keys[keys.length - 1] = { t: T, p: { ...end }, anim: 'stance' };
+    if (end) {
+      // Whatever the follower could not cover is spread smoothly over the whole clip,
+      // so he arrives exactly at his decision spot without a last-frame jump.
+      const last = keys[keys.length - 1];
+      const ex = end.x - last.p.x;
+      const ez = end.z - last.p.z;
+      for (const k of keys) {
+        const w = smooth(clamp(k.t / T));
+        k.p = { x: k.p.x + ex * w, z: k.p.z + ez * w };
+      }
+      keys[keys.length - 1] = { t: T, p: { ...end }, anim: 'stance' };
+    }
+    // Each key's animation describes the stretch that starts there.
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k = keys[i];
+      const n = keys[i + 1];
+      k.anim = animFor(k.p, n.p, Math.max(1e-3, n.t - k.t), ballPos(clip, k.t).p, k.p);
+    }
+    // Ignore one-step flickers (stance, slide, stance) that read as twitching.
+    for (let i = 1; i < keys.length - 2; i++) if (keys[i - 1].anim === keys[i + 1].anim && keys[i].anim !== keys[i - 1].anim) keys[i].anim = keys[i - 1].anim;
+    keys[keys.length - 1].anim = 'stance';
     clip.tracks[id] = keys;
   }
   for (const w of opts.windows ?? []) {
     const tr = clip.tracks[w.id];
     if (!tr) continue;
-    for (const k of tr) if (k.t >= w.t0 && k.t <= w.t1) k.anim = w.anim;
+    // A contest or box-out shows only once the body has arrived; on the way he still runs.
+    for (let i = 0; i < tr.length; i++) {
+      const k = tr[i];
+      if (k.t < w.t0 || k.t > w.t1) continue;
+      const n = tr[i + 1];
+      const v = n ? dist(k.p, n.p) / Math.max(1e-3, n.t - k.t) : 0;
+      if (v < 1.4) k.anim = w.anim;
+    }
   }
 }

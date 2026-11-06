@@ -86,6 +86,7 @@ export function freeze(s: Scenario, dpId: string, off: Level, def: Level): Froze
     pos[id] = lerp(home, spot(plan.help), D.helpDepth);
   }
 
+  separate(pos, players);
   return { scenario: s, dp, off, def, pos, ball: dp.ball, players, guardOf };
 }
 
@@ -96,4 +97,36 @@ export function disguisePositions(s: Scenario, dpId: string, def: Level): Record
   const out: Record<string, Vec2> = {};
   for (const [id, plan] of Object.entries(dp.defense)) if (plan.disguise) out[id] = spot(plan.disguise);
   return out;
+}
+
+/**
+ * Two bodies cannot stand on the same spot. Teammates keep at least 0.9 m apart and
+ * opponents may touch (0.6 m). The defender gives way to the offensive player.
+ */
+function separate(pos: Record<string, Vec2>, players: Record<string, { team: 'O' | 'D' }>) {
+  const ids = Object.keys(pos);
+  for (let iter = 0; iter < 6; iter++) {
+    let moved = false;
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = ids[i];
+        const b = ids[j];
+        const same = players[a]?.team === players[b]?.team;
+        const min = same ? 0.9 : 0.6;
+        const dx = pos[b].x - pos[a].x;
+        const dz = pos[b].z - pos[a].z;
+        const d = Math.hypot(dx, dz);
+        if (d >= min) continue;
+        const nx = d < 1e-4 ? 1 : dx / d;
+        const nz = d < 1e-4 ? 0 : dz / d;
+        const push = min - d;
+        // Offense keeps its spot against a defender; teammates share the move.
+        const ka = same ? 0.5 : players[a]?.team === 'D' ? 1 : 0;
+        const kb = same ? 0.5 : players[b]?.team === 'D' ? 1 : 0;
+        pos[a] = { x: pos[a].x - nx * push * ka, z: pos[a].z - nz * push * ka };
+        pos[b] = { x: pos[b].x + nx * push * kb, z: pos[b].z + nz * push * kb };
+        moved = true;
+      }
+    if (!moved) break;
+  }
 }

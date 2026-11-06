@@ -210,6 +210,11 @@ export interface Clip {
   tracks: Record<string, Key[]>;
   ball: BallSeg[];
   marks: Mark[];
+  /**
+   * Spacing corrections, sampled every `dt` seconds: how far each body steps aside
+   * from its authored path so players go around each other instead of through.
+   */
+  adjust?: { dt: number; off: Record<string, number[]> };
 }
 
 /* ---------- Evaluation ---------- */

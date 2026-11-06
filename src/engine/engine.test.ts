@@ -2,7 +2,8 @@ import { ALL_SCENARIOS, SIGNATURE, SCENARIO_BY_ID } from '@/content/scenarios';
 import { evaluateDecision } from './evaluate';
 import { freeze } from './resolve';
 import { consequenceClip, setupClip } from './timeline';
-import { sampleOutcome, samplePlayer } from './play';
+import { sampleOutcome } from './play';
+import { sampleAt } from './spacing';
 import { rng } from './rng';
 import { LEVELS, type Level } from './types';
 import { validateScenario } from './schema';
@@ -49,7 +50,7 @@ describe('clips compile for setup and every consequence', () => {
       expect(clip.duration).toBeGreaterThan(0.5);
       // the setup must end exactly on the freeze
       for (const p of s.players) {
-        const end = samplePlayer(clip.tracks[p.id], clip.duration);
+        const end = sampleAt(clip, p.id, clip.duration);
         expect(Math.hypot(end.p.x - frozen.pos[p.id].x, end.p.z - frozen.pos[p.id].z)).toBeLessThan(0.05);
       }
       const e = evaluateDecision(s, s.first, 'pro', 'pro');
