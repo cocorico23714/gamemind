@@ -9,6 +9,7 @@
  * hedge, blitz, ICE, the zones, half-court pressure, full-court press) changes
  * where those spots are and who does what.
  */
+import { directDefense, playOf } from '@/brain/play';
 import { clamp, dist, distToRim } from '@/engine/court';
 import type { Vec2 } from '@/engine/types';
 import {
@@ -53,6 +54,11 @@ export function remember(w: World) {
   const b = ballA(w);
   h.push({ t: w.t, pos, holder: holder(w), ball: w.attack === 'near' ? b : { x: -b.x, z: 28 - b.z } });
   while (h.length > 40) h.shift();
+}
+
+/** Copy what the defenders remember (for snapshots). */
+export function copyMemory(from: World, to: World) {
+  HIST.set(to, structuredClone(HIST.get(from) ?? []));
 }
 
 /** What a defender "sees": the floor as it was `lag` seconds ago, attack frame. */
@@ -220,7 +226,10 @@ export function thinkDefense(w: World) {
     return;
   }
 
-  if (H) {
+  const P = playOf(w);
+  const conceptOwnsBall = !!P && P.step !== 'flow';
+  if (conceptOwnsBall) B.cover = undefined;
+  if (H && !conceptOwnsBall) {
     screenCoverage(w, B, defs, H);
     driveHelp(w, B, defs, H);
     if (B.system === 'pressure' || pressing) trapLogic(w, B, defs, H, pressing);
@@ -228,8 +237,11 @@ export function thinkDefense(w: World) {
   const roles = weakRoles(w, B, defs, ball);
   for (const d of defs) {
     if (B.closer && B.closer.d === d.id && w.t < B.closer.until) continue;
+    if (P?.dIntent[d.id]) continue; // the concept moves him
     manD(w, B, d, H, roles, pressing);
   }
+  // The brain: the active concept's defensive answers.
+  directDefense(w);
 }
 
 /* ---------------- man-to-man spots ---------------- */

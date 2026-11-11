@@ -35,6 +35,8 @@ import {
   type World,
 } from './core';
 import { PASS_SPEED, makeProb, nameOf, passRisk, pickUp, shotKind, shotPts, spaceAt, startDribble, startPass, startShot } from './game';
+import { directOffense, playOf, spacingHint, startPlay } from '@/brain/play';
+import { decide, exploreOf, toChoices, waiting, type RawOpt } from '@/brain/decide';
 
 /* ---------------- formations ---------------- */
 
@@ -130,6 +132,7 @@ const ACTION_NAMES: Record<OffAction, Bi> = {
   auto: { en: 'Read and react', fr: 'Lecture et réaction' },
   highPnR: { en: 'High pick-and-roll', fr: 'Pick-and-roll axial' },
   sidePnR: { en: 'Side pick-and-roll', fr: 'Pick-and-roll latéral' },
+  emptyPnR: { en: 'Empty-side pick-and-roll', fr: 'Pick-and-roll côté vide' },
   pop: { en: 'Pick-and-pop', fr: 'Pick-and-pop' },
   slip: { en: 'Pick-and-slip', fr: 'Pick-and-slip' },
   spain: { en: 'Spain pick-and-roll', fr: 'Pick-and-roll Spain' },
@@ -180,6 +183,12 @@ function chooseAuto(w: World, H: string): OffAction {
 function startAction(w: World, id: OffAction, H: string) {
   const B = ob(w);
   if (id === 'auto') id = chooseAuto(w, H);
+  const PNR: Partial<Record<OffAction, string>> = { highPnR: 'high', sidePnR: 'side', pop: 'pop', slip: 'slip', emptyPnR: 'empty' };
+  if (PNR[id] && startPlay(w, 'ballscreen', PNR[id]!, H)) {
+    B.actionsRun = (B.actionsRun ?? 0) + 1;
+    w.phase = 'action';
+    return;
+  }
   const hp = posA(w, H);
   const offs = w.agents.filter((a) => a.side === w.offense && a.id !== H);
   const big = bigs(w).find((b) => b.id !== H) ?? offs[0];
@@ -265,7 +274,7 @@ export function drivePlacement(action: OffAction, side: number): Vec2 | null {
 export function thinkOffense(w: World, r: Recorder) {
   const B = ob(w);
   const H = holder(w);
-  B.busy = B.busy ?? {};
+  B.busy = B.act ? (B.busy ?? {}) : {};
   const offs = w.agents.filter((a) => a.side === w.offense);
 
   // After a make: inbound.
@@ -310,9 +319,16 @@ export function thinkOffense(w: World, r: Recorder) {
     }
   }
   if (B.act) stepAction(w, r, B.act);
+  // The brain: the active concept moves its roles.
+  const hadPlay = !!playOf(w);
+  const played = directOffense(w, r);
+  if (hadPlay) {
+    for (const id of Object.keys(played)) B.busy[id] = true;
+    if (!playOf(w) && w.phase === 'action') w.phase = 'attack';
+  }
 
   // Free flow: after the first action, more actions or drive-and-kick.
-  if (w.phase === 'attack' && H && !B.act && w.shotClock > 9 && (B.actionsRun ?? 0) < 3 && w.t - (B.lastPassT ?? 0) > 1.2 && distToRim(posA(w, H)) > 6.5) {
+  if (w.phase === 'attack' && H && !B.act && !playOf(w) && !exploreOf(w)?.on && w.shotClock > 9 && (B.actionsRun ?? 0) < 3 && w.t - (B.lastPassT ?? 0) > 1.2 && distToRim(posA(w, H)) > 6.5) {
     if (w.rand() < 0.012) startAction(w, 'auto', H);
   }
 
@@ -321,14 +337,16 @@ export function thinkOffense(w: World, r: Recorder) {
     if (a.id === H) {
       if (w.t >= a.nextThink) handlerThink(w, r, a);
     } else if (w.ball.mode !== 'pass' || w.ball.to !== a.id) {
-      if (w.t >= a.nextThink) offBall(w, a, H);
+      const hint = spacingHint(w, r, a);
+      if (hint && !(a.task.kind === 'backdoor' || a.task.kind === 'basket-cut')) go(w, a, hint.to, hint.face, hint.why, hint.gait, hint.pose);
+      else if (w.t >= a.nextThink) offBall(w, a, H);
     }
   }
 }
 
 /* ---------------- the ball handler ---------------- */
 
-interface Opt {
+export interface Opt {
   kind: 'shoot' | 'drive' | 'pass' | 'hold';
   ev: number;
   to?: string;
@@ -347,7 +365,7 @@ function drivePath(me: Vec2, kind: DriveKind): { via: Vec2; finish: Vec2 } {
   return { via: { x: lx * 1.7, z: clamp(me.z - 2.6, 3.4, 7) }, finish: { x: lx * 0.5, z: 2.1 } };
 }
 
-function handlerOptions(w: World, a: Agent, bias: Record<string, number> = {}): Opt[] {
+export function handlerOptions(w: World, a: Agent, bias: Record<string, number> = {}): Opt[] {
   const me = posA(w, a.id);
   const r = distToRim(me);
   const ball = w.ball.mode === 'held' ? w.ball : null;
@@ -381,7 +399,9 @@ function handlerOptions(w: World, a: Agent, bias: Record<string, number> = {}): 
         const own = dist(dp, me) < 1.4 ? 0.5 : 0;
         block = Math.min(block, dist(dp, q) + own);
         const dv = w.attack === 'near' ? d.vel : { x: -d.vel.x, z: -d.vel.z };
-        if (dist(dp, me) < 3 && dot(dv, norm(sub(me, dp))) > 2.2) closingOut = 1; // flying at him
+        // Flying at him right after the catch: a closeout to attack.
+        const since = w.ball.mode === 'held' ? w.t - w.ball.since : 9;
+        if (since < 1.1 && dist(dp, me) < 3 && dot(dv, norm(sub(me, dp))) > 2.2) closingOut = 1;
       }
       const handle = a.def.attrs.handle / 100;
       let ev = 0.82 + clamp((block - 0.5) / 1.6) * 0.42 + handle * 0.14 + closingOut * 0.22;
@@ -396,15 +416,29 @@ function handlerOptions(w: World, a: Agent, bias: Record<string, number> = {}): 
     const { risk } = passRisk(w, a.id, o.id, 'chest');
     if (risk > 0.5) continue;
     const sp = spaceAt(w, o.id);
-    const p = makeProb(w, o, op, sp.space, false, sp.protector);
+    const p = makeProb(w, o, op, sp.space, false, sp.protector, sp.closest);
     let ev = p * shotPts(op);
     // A cutter or roller near the rim with nobody in front: layup.
     if (distToRim(op) < 2.6 && sp.space > 1.3) ev = Math.max(ev, 1.3);
+    // Lead pass: a man running at the rim is worth where he will catch it, not where he is.
+    const ov = w.attack === 'near' ? o.vel : { x: -o.vel.x, z: -o.vel.z };
+    const toRimO = norm(sub(RIM, op));
+    if (len(ov) > 2.8 && dot(ov, toRimO) > 2.0 && distToRim(op) < 7.5) {
+      const proj = add(op, ov, 0.55);
+      let gap = 9;
+      for (const d of w.agents) if (d.side !== a.side) gap = Math.min(gap, dist(posA(w, d.id), proj));
+      if (distToRim(proj) < 3.2 && gap > 0.9) ev = Math.max(ev, 1.05 + Math.min(0.35, (gap - 0.9) * 0.2));
+    }
+    // Mismatch inside: a much smaller man on him near the rim.
+    if (sp.closest && distToRim(op) < 3.6) {
+      const diff = o.def.heightCm - w.byId[sp.closest].def.heightCm;
+      if (diff >= 12) ev = Math.max(ev, 1.0 + Math.min(0.3, diff / 100));
+    }
     // His defender has left him to help: the advantage pass.
     if (sp.space > 3.2) ev += 0.08;
     ev *= 1 - risk * 1.3;
     ev -= 0.04; // the pass costs time
-    opts.push({ kind: 'pass', to: o.id, ev: ev + (bias[`pass-${o.id}`] ?? 0), why: { key: sp.space > 3.2 ? 'pass-open' : 'pass', vars: { to: short(w, o.id), space: sp.space.toFixed(1), pct: Math.round(p * 100) } } });
+    opts.push({ kind: 'pass', to: o.id, ev: ev + (bias[`pass-${o.id}`] ?? 0), why: { key: sp.space > 3.2 ? 'pass-open' : 'pass', vars: { to: short(w, o.id), space: sp.space.toFixed(1), pct: Math.round(p * 100), risk: risk.toFixed(2) } } });
   }
   const clock = w.shotClock;
   opts.push({ kind: 'hold', ev: (clock > 9 ? 0.86 : clock > 5 ? 0.6 : 0.2) + (bias.hold ?? 0), why: { key: 'hold' } });
@@ -441,11 +475,39 @@ function handlerThink(w: World, r: Recorder, a: Agent) {
   const bias: Record<string, number> = {};
   if (ballSince < 0.5) bias.hold = 0.05; // catch, then read
   const opts = handlerOptions(w, a, bias);
+  // Explore mode (and the model's perfect replay): every catch is a read.
+  const E = exploreOf(w);
+  if (E && (E.on || E.perfect) && w.ball.mode === 'held' && ballSince > 0.25) {
+    const key = `${a.id}@${(w.ball.since).toFixed(2)}`;
+    if (!E.asked[key] || E.forced?.key === key) {
+      const pick = decide(w, a.id, catchRead(w, a), toChoices(w, a.id, opts as RawOpt[]), key);
+      if (!pick) {
+        if (waiting(w)) setTask(w, a, { kind: 'read', to: me, gait: 'walk', face: 'rim' }, { key: 'read-catch' });
+        return;
+      }
+      E.asked[key] = true;
+      const raw = opts.find((o) => o.kind === pick.kind && o.to === pick.to && o.side === pick.side) ?? opts[0];
+      execute(w, r, a, raw, opts);
+      return;
+    }
+  }
   const pick = choose(w, a, opts);
   execute(w, r, a, pick, opts);
 }
 
-function execute(w: World, r: Recorder, a: Agent, pick: Opt, opts: Opt[]) {
+export /** What the receiver sees on the catch, in one sentence. */
+function catchRead(w: World, a: Agent): Bi {
+  const me = posA(w, a.id);
+  const sp = spaceAt(w, a.id);
+  const close = sp.closest ? w.byId[sp.closest] : null;
+  const flying = close ? Math.hypot(close.vel.x, close.vel.z) > 3 : false;
+  if (sp.space > 3) return { en: `${nameOf(w, a.id)} catches with ${sp.space.toFixed(1)} m of space: nobody is on him yet.`, fr: `${nameOf(w, a.id)} reçoit avec ${sp.space.toFixed(1)} m d’espace : personne sur lui.` };
+  if (flying) return { en: `${nameOf(w, a.id)} catches; ${nameOf(w, close!.id)} is closing out hard: shot fake and drive, or move it.`, fr: `${nameOf(w, a.id)} reçoit ; ${nameOf(w, close!.id)} arrive vite : feinte et pénétration, ou faire circuler.` };
+  if (distToRim(me) < 3) return { en: `${nameOf(w, a.id)} has it close to the rim with ${sp.space.toFixed(1)} m.`, fr: `${nameOf(w, a.id)} l’a près du cercle avec ${sp.space.toFixed(1)} m.` };
+  return { en: `${nameOf(w, a.id)} catches, guarded at ${sp.space.toFixed(1)} m. Read the defense.`, fr: `${nameOf(w, a.id)} reçoit, défendu à ${sp.space.toFixed(1)} m. Lire la défense.` };
+}
+
+export function execute(w: World, r: Recorder, a: Agent, pick: Opt, opts: Opt[], passKind?: keyof typeof PASS_SPEED) {
   const B = ob(w);
   const me = posA(w, a.id);
   const top = [...opts].sort((x, y) => y.ev - x.ev).slice(0, 3);
@@ -460,7 +522,7 @@ function execute(w: World, r: Recorder, a: Agent, pick: Opt, opts: Opt[]) {
       const tp = posA(w, to);
       const across = Math.abs(tp.x - me.x) > 8;
       const nearRim = distToRim(tp) < 2.6;
-      const kind: keyof typeof PASS_SPEED = across ? 'skip' : nearRim ? 'bounce' : B.drive ? 'kick' : 'chest';
+      const kind: keyof typeof PASS_SPEED = passKind ?? (across ? 'skip' : nearRim ? 'bounce' : B.drive ? 'kick' : 'chest');
       setTask(w, a, { kind: 'pass', to: me, gait: 'walk', face: tp }, { ...pick.why, vars: { ...pick.why.vars, alts } });
       startPass(w, r, a.id, to, kind);
       B.drive = undefined;
@@ -519,6 +581,25 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
     return;
   }
   const helpArrived = front && fd < 1.7;
+  // Explore mode (and the model's replay): help arriving is a read.
+  const E = exploreOf(w);
+  if (helpArrived && E && (E.on || E.perfect)) {
+    const key = `${a.id}@drive${dr.t0.toFixed(2)}`;
+    if (!E.asked[key] || E.forced?.key === key) {
+      const opts = handlerOptions(w, a, { drive: -0.5, hold: -0.3 });
+      const read: Bi = { en: `${nameOf(w, front!.id)} comes to help on the drive. Who did he leave?`, fr: `${nameOf(w, front!.id)} vient aider sur la pénétration. Qui a-t-il laissé ?` };
+      const pick = decide(w, a.id, read, toChoices(w, a.id, opts as RawOpt[]), key);
+      if (!pick) {
+        if (waiting(w)) setTask(w, a, { kind: 'read', to: me, gait: 'walk', face: 'rim' }, { key: 'read-catch' });
+        return;
+      }
+      E.asked[key] = true;
+      B.drive = undefined;
+      const raw = opts.find((o) => o.kind === pick.kind && o.to === pick.to && o.side === pick.side) ?? opts[0];
+      execute(w, r, a, raw, opts);
+      return;
+    }
+  }
   if (helpArrived) {
     // Help came: find the man it left. Or float it over a big, or stop and pop.
     const opts = handlerOptions(w, a, { drive: -0.6, hold: -0.3 });

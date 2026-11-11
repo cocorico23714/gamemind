@@ -14,7 +14,7 @@
  */
 import { COURT, clamp, dist } from '@/engine/court';
 import { DEFENSE, OFFENSE } from '@/engine/difficulty';
-import { rng } from '@/engine/rng';
+import { hash } from '@/engine/rng';
 import type { Anim, BallSeg, Bi, Clip, Key, Level, PlayerDef, Vec2 } from '@/engine/types';
 
 export const DT = 1 / 30;
@@ -32,6 +32,7 @@ export type OffAction =
   | 'auto'
   | 'highPnR'
   | 'sidePnR'
+  | 'emptyPnR'
   | 'pop'
   | 'slip'
   | 'spain'
@@ -167,6 +168,8 @@ export interface World {
   shotClock: number;
   score: Record<Side, number>;
   rand: () => number;
+  /** Random generator state (kept on the world so a snapshot can be restored exactly). */
+  rs: number;
   /** Phase of the possession. */
   phase: 'inbound' | 'advance' | 'set' | 'action' | 'attack' | 'shot' | 'rebound' | 'over';
   possessionStart: number;
@@ -281,7 +284,8 @@ export function createWorld(cfg: SimConfig): World {
     attack: 'near',
     shotClock: 24,
     score: { A: 0, B: 0 },
-    rand: rng(cfg.seed),
+    rand: () => 0,
+    rs: hash(cfg.seed),
     phase: 'set',
     possessionStart: 0,
     board: { A: {}, B: {} },
@@ -289,7 +293,29 @@ export function createWorld(cfg: SimConfig): World {
     marks: [],
     reasons: Object.fromEntries(agents.map((a) => [a.id, []])),
   };
+  bindRand(w);
   return w;
+}
+
+/** Same generator as engine/rng, with its state on the world. */
+export function bindRand(w: World) {
+  w.rand = () => {
+    let a = w.rs | 0;
+    a = (a + 0x6d2b79f5) | 0;
+    w.rs = a;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A deep copy of the world (for rewinding a decision). */
+export function cloneWorld(w: World): World {
+  const { rand: _r, ...rest } = w;
+  void _r;
+  const c = structuredClone(rest) as World;
+  bindRand(c);
+  return c;
 }
 
 /* ---------------- tasks and explanations ---------------- */

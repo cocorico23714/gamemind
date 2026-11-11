@@ -5,8 +5,12 @@
  */
 import { COURT } from '@/engine/court';
 import type { Clip, Vec2 } from '@/engine/types';
+import '@/brain/concepts/ballscreen';
+import { exploreOf, setExplore } from '@/brain/decide';
+import type { Decision } from '@/brain/play';
 import {
   DT,
+  cloneWorld,
   RIM,
   createWorld,
   moveAgents,
@@ -16,16 +20,18 @@ import {
   toW,
   ballSeg,
   type LogLine,
+  type Recorder,
   type Reason,
   type SimConfig,
   type Side,
   type World,
 } from './core';
-import { remember, thinkDefense } from './defense';
+import { copyMemory, remember, thinkDefense } from './defense';
 import { changePossession, stepBall } from './game';
 import { FORMATIONS, drivePlacement, thinkOffense } from './offense';
 
 export type { SimConfig, Side } from './core';
+export type { Choice, Decision } from '@/brain/play';
 
 export interface Possession {
   clip: Clip & { reasons: Record<string, Reason[]>; log: LogLine[] };
@@ -61,21 +67,48 @@ export class Simulation {
 
   /** Play until the ball changes hands (or 40 s), and return that possession. */
   next(): Possession {
+    this.begin();
+    const out = this.advance();
+    return out.possession!;
+  }
+
+  /* ---------------- explore: stop at every read ---------------- */
+
+  private cur?: { r: Recorder; start: number; off: Side; attack: 'near' | 'far'; scoreBefore: Record<Side, number>; done: boolean };
+
+  /** Turn explore mode on: the simulation stops at each read and waits for choose(). */
+  setExplore(on: boolean, perfect = false) {
+    setExplore(this.w, on || perfect ? { on, perfect, asked: {}, passNo: 0, history: [] } : undefined);
+  }
+
+  /** Start a possession (explore mode: call advance() after). */
+  begin() {
     const w = this.w;
-    const scoreBefore = { ...w.score };
+    const E = exploreOf(w);
+    if (E) {
+      E.asked = {};
+      E.passNo = 0;
+      E.history = [];
+      E.pending = undefined;
+      E.forced = undefined;
+    }
     const r = recorder(w);
-    const off = w.offense;
-    const attack = w.attack;
+    this.cur = { r, start: w.t, off: w.offense, attack: w.attack, scoreBefore: { ...w.score }, done: false };
     w.result = undefined;
-    // Ball segment for the starting state.
     if (w.ball.mode === 'held') ballSeg(r, { t0: 0, t1: 60, type: 'hold', holder: w.ball.holder });
     else {
       const p = toW(w, { x: 0.3, z: 27.0 });
       ballSeg(r, { t0: 0, t1: 60, type: 'free', pts: [{ t: 0, x: p.x, y: 0.13, z: p.z }] });
     }
     record(w, r, true);
-    const start = w.t;
-    while (w.t - start < 40) {
+  }
+
+  /** Run until the next read (explore) or the end of the possession. */
+  advance(): { clip: Possession['clip']; decision?: Decision; possession?: Possession } {
+    const w = this.w;
+    const c = this.cur!;
+    const r = c.r;
+    const tick = () => {
       remember(w);
       thinkOffense(w, r);
       thinkDefense(w);
@@ -83,29 +116,73 @@ export class Simulation {
       w.t += DT;
       stepBall(w, r);
       record(w, r);
-      if (w.offense !== off) break;
+    };
+    while (w.t - c.start < 40) {
+      tick();
+      const E = exploreOf(w);
+      if (E?.pending && E.on) {
+        record(w, r, true);
+        const { key: _k, ...d } = E.pending;
+        void _k;
+        return { clip: toClip(w, r), decision: { ...d, t: d.t - r.t0 } };
+      }
+      if (w.offense !== c.off) break;
       if (w.ball.mode === 'held' && w.shotClock <= 0) {
-        w.result = { kind: 'violation', by: off, pts: 0 };
+        w.result = { kind: 'violation', by: c.off, pts: 0 };
         w.log.push({ t: w.t, text: { en: 'Shot-clock violation.', fr: 'Violation des 24 secondes.' }, tone: 'def' });
-        changePossession(w, off === 'A' ? 'B' : 'A', 'violation');
+        changePossession(w, c.off === 'A' ? 'B' : 'A', 'violation');
         break;
       }
     }
     // Hold the last frame a moment so the change of possession reads.
-    for (let i = 0; i < 6; i++) {
-      remember(w);
-      thinkOffense(w, r);
-      thinkDefense(w);
-      moveAgents(w);
-      w.t += DT;
-      stepBall(w, r);
-      record(w, r);
-    }
+    for (let i = 0; i < 6; i++) tick();
     record(w, r, true);
+    c.done = true;
     const clip = toClip(w, r);
     const madeLine = clip.log.find((l) => l.text.en.startsWith('Good!'));
-    return { clip, offense: off, result: w.result, score: { ...w.score }, scoreBefore, scoredAt: madeLine?.t, attack };
+    const possession = { clip, offense: c.off, result: w.result, score: { ...w.score }, scoreBefore: c.scoreBefore, scoredAt: madeLine?.t, attack: c.attack };
+    return { clip, possession };
   }
+
+  /** Answer the pending read with one of its options. */
+  choose(id: string) {
+    const E = exploreOf(this.w);
+    if (!E?.pending) return;
+    E.forced = { key: E.pending.key, id };
+    E.pending = undefined;
+    const who = this.w.byId[E.forced.key.split('@')[0]];
+    for (const a of this.w.agents) a.nextThink = Math.min(a.nextThink, this.w.t);
+    void who;
+  }
+
+  /** Everything needed to come back to this exact moment. */
+  snapshot(): SimSnapshot {
+    const w2 = cloneWorld(this.w);
+    copyMemory(this.w, w2);
+    return { w: w2, cur: this.cur ? structuredClone(this.cur) : undefined };
+  }
+
+  restore(s: SimSnapshot) {
+    const w2 = cloneWorld(s.w);
+    copyMemory(s.w, w2);
+    this.w = w2;
+    this.cur = s.cur ? structuredClone(s.cur) : undefined;
+  }
+
+  /** From a snapshot, how the model would play the rest of the possession (every read perfect). */
+  static modelWay(s: SimSnapshot): Possession {
+    const sim = Object.create(Simulation.prototype) as Simulation;
+    sim.restore(s);
+    setExplore(sim.w, { on: false, perfect: true, asked: {}, passNo: exploreOf(sim.w)?.passNo ?? 0, history: [] });
+    const E = exploreOf(sim.w)!;
+    E.pending = undefined;
+    return sim.advance().possession!;
+  }
+}
+
+export interface SimSnapshot {
+  w: World;
+  cur?: Simulation['cur'];
 }
 
 /** Starting positions for the chosen situation. */

@@ -4,6 +4,7 @@
  */
 import type { Bi } from '@/engine/types';
 import type { Why } from './core';
+import { BRAIN_TEXT } from '@/brain/text';
 
 const T: Record<string, Bi & { title: Bi }> = {
   // ---------- offense: structure ----------
@@ -123,7 +124,7 @@ const fill = (s: string, v: Record<string, string | number> = {}) =>
   });
 
 export function explain(why: Why, lang: 'en' | 'fr'): { title: string; text: string } {
-  const t = T[why.key];
+  const t = T[why.key] ?? BRAIN_TEXT[why.key];
   if (!t) return { title: why.key, text: '' };
   const vars = { ...(why.vars ?? {}) };
   if (lang === 'fr') {

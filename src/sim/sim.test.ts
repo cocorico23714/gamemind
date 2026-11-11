@@ -53,7 +53,7 @@ describe('5-on-5 simulator', () => {
   });
 
   it('pick-and-roll coverages show up in the reasons', () => {
-    const want: [DefSystem, string][] = [['drop', 'drop'], ['hedge', 'hedge'], ['blitz', 'trap'], ['switch', 'switch']];
+    const want: [DefSystem, string][] = [['drop', 'pnr-sd-drop'], ['hedge', 'pnr-hedge'], ['blitz', 'pnr-blitz'], ['switch', 'switch']];
     for (const [d, key] of want) {
       let seen = false;
       for (const seed of ['p1', 'p2', 'p3']) {
@@ -86,11 +86,67 @@ describe('5-on-5 simulator', () => {
 
   it('a Hall-of-Fame team beats a rookie team over many possessions', () => {
     let margin = 0;
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 8; k++) {
       const s = sim({ level: 'hof', levelB: 'rookie', seed: `lv-${k}` });
       for (let i = 0; i < 12; i++) s.next();
       margin += s.w.score.A - s.w.score.B;
     }
     expect(margin).toBeGreaterThan(0);
+  });
+});
+
+describe('basketball brain: pick-and-roll and reads', () => {
+  it('a stuck guard leads to a late switch and a called mismatch', () => {
+    let lateSwitch = 0;
+    for (let i = 0; i < 30; i++) {
+      const p = sim({ action: 'highPnR', defense: 'drop', seed: `ls${i}` }).next();
+      const keys = tasksOf(p, DEF_IDS);
+      if (keys.includes('pnr-stuck')) {
+        expect(keys).toContain('pnr-late-switch');
+        lateSwitch++;
+      }
+    }
+    expect(lateSwitch).toBeGreaterThan(0);
+  });
+
+  it('against a hedge the low man tags the roller and the next man splits', () => {
+    let tags = 0;
+    for (let i = 0; i < 12; i++) {
+      const keys = tasksOf(sim({ action: 'highPnR', defense: 'hedge', seed: `hg${i}` }).next(), DEF_IDS);
+      if (keys.includes('pnr-tag')) tags++;
+    }
+    expect(tags).toBeGreaterThanOrEqual(3);
+  });
+
+  it('spacers fill both corners and the weak 45 during the pick-and-roll', () => {
+    const keys = tasksOf(sim({ action: 'highPnR', defense: 'drop', seed: 'sp1' }).next(), OFF_IDS);
+    for (const k of ['pnr-strong-corner', 'pnr-weak-corner', 'pnr-weak-45', 'pnr-screen', 'pnr-use']) expect(keys).toContain(k);
+  });
+
+  it('explore mode stops at reads, continues after a choice, and rewinds', () => {
+    const s = sim({ action: 'highPnR', defense: 'hedge', seed: 'ex1' });
+    s.setExplore(true);
+    s.begin();
+    const first = s.advance();
+    expect(first.decision).toBeDefined();
+    expect(first.decision!.options.length).toBeGreaterThan(2);
+    const snap = s.snapshot();
+    const pass = first.decision!.options.find((o) => o.kind === 'pass')!;
+    s.choose(pass.id);
+    const second = s.advance();
+    expect(second.clip.duration).toBeGreaterThan(first.clip.duration);
+    // Rewind: the same read comes back with the same options.
+    s.restore(snap);
+    const again = s.advance();
+    expect(again.decision?.options.map((o) => o.id)).toEqual(first.decision!.options.map((o) => o.id));
+  });
+
+  it('the model’s way finishes the possession from a snapshot', () => {
+    const s = sim({ action: 'highPnR', defense: 'drop', seed: 'mw1' });
+    s.setExplore(true);
+    s.begin();
+    const snap = s.snapshot();
+    const m = Simulation.modelWay(snap);
+    expect(m.result).toBeDefined();
   });
 });

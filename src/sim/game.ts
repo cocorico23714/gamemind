@@ -43,7 +43,7 @@ export function shotKind(p: { x: number; z: number }): ShotKind {
 }
 
 /** Probability this player makes this shot from here, with this much space. */
-export function makeProb(w: World, a: Agent, at: { x: number; z: number }, space: number, pullup: boolean, protector = 0): number {
+export function makeProb(w: World, a: Agent, at: { x: number; z: number }, space: number, pullup: boolean, protector = 0, closest?: string | null): number {
   const k = shotKind(at);
   const A = a.def.attrs;
   let p: number;
@@ -57,6 +57,11 @@ export function makeProb(w: World, a: Agent, at: { x: number; z: number }, space
   p *= c;
   if (pullup && k !== 'rim') p *= 0.92;
   if (protector > 0 && (k === 'rim' || k === 'floater')) p *= 1 - protector * 0.3;
+  // Size: a big finishing over a small defender (or a guard challenging a big at the rim).
+  if (closest && (k === 'rim' || k === 'floater') && space < 2.0) {
+    const diff = a.def.heightCm - w.byId[closest].def.heightCm;
+    p *= 1 + clamp(diff / 60, -0.12, 0.3);
+  }
   // Execution: low-level teams miss more of the same looks.
   const lvl = w.cfg.teams[a.side].level;
   p *= { rookie: 0.9, semipro: 0.94, pro: 0.97, allstar: 1, superstar: 1.02, hof: 1.03 }[lvl];
@@ -136,7 +141,7 @@ export function startPass(w: World, r: Recorder, from: string, to: string, kind:
 export function startShot(w: World, r: Recorder, id: string, pullup: boolean) {
   const at = posA(w, id);
   const { space, protector, closest } = spaceAt(w, id);
-  const p = makeProb(w, w.byId[id], at, space, pullup, protector);
+  const p = makeProb(w, w.byId[id], at, space, pullup, protector, closest);
   const pts = shotPts(at);
   const k = shotKind(at);
   const release = k === 'rim' ? 0.28 : 0.42;
