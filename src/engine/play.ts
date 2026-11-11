@@ -134,9 +134,22 @@ export function sampleBall(clip: Clip, t: number, playerPos: (id: string) => Vec
     else y = 1.3 + Math.sin(Math.PI * u) * arc;
     return { x: a.x + (b.x - a.x) * u, y, z: a.z + (b.z - a.z) * u, holder: null, seg };
   }
+  if (seg.type === 'free') {
+    const pts = seg.pts ?? [];
+    if (!pts.length) return { x: 0, y: 0.12, z: 6, holder: null, seg };
+    if (t <= pts[0].t) return { ...pts[0], holder: null, seg };
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (t >= pts[i].t && t <= pts[i + 1].t) {
+        const k = (t - pts[i].t) / Math.max(1e-6, pts[i + 1].t - pts[i].t);
+        return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * k, y: pts[i].y + (pts[i + 1].y - pts[i].y) * k, z: pts[i].z + (pts[i + 1].z - pts[i].z) * k, holder: null, seg };
+      }
+    }
+    const l = pts[pts.length - 1];
+    return { x: l.x, y: l.y, z: l.z, holder: null, seg };
+  }
   // shot
   const from = playerPos(seg.from!);
-  const rim = COURT.rim;
+  const rim = seg.rim ?? COURT.rim;
   const d = dist(from, rim);
   const apex = 3.05 + 1.2 + d * 0.12;
   const y0 = 2.45;
@@ -150,7 +163,7 @@ export function sampleBall(clip: Clip, t: number, playerPos: (id: string) => Vec
 /** After the shot lands: falls through the net, or caroms off the rim. */
 export function afterShot(seg: BallSeg, t: number): { x: number; y: number; z: number } {
   const dt = t - seg.t1;
-  const rim = COURT.rim;
+  const rim = seg.rim ?? COURT.rim;
   if (seg.made) {
     const y = Math.max(0.12, 3.0 - 4.9 * dt * dt - 0.6 * dt);
     const bounce = y <= 0.12 ? Math.abs(Math.sin(dt * 6)) * 0.6 * Math.exp(-dt * 2) : 0;

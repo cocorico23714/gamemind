@@ -88,6 +88,22 @@ export function Lab() {
         </Button>
       </div>
 
+      <button onClick={() => open({ kind: 'sim' })} className="group mt-7 flex w-full flex-col items-start gap-3 overflow-hidden rounded-md bg-ink p-5 text-left text-board sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="eyebrow !text-clock">{tr({ en: 'New · basketball intelligence engine', fr: 'Nouveau · moteur d’intelligence basket' })}</div>
+          <div className="display mt-1.5 text-[30px] uppercase sm:text-[34px]">{tr({ en: '5-on-5 Simulator', fr: 'Simulateur 5 contre 5' })}</div>
+          <p className="mt-1 max-w-xl text-[14px] text-board/70">
+            {tr({
+              en: 'Choose an offense, an action and a defense (man, drop, hedge, blitz, ICE, switch, zones, press). Ten players read and react on their own, possession after possession. Tap anyone to see why.',
+              fr: 'Choisissez une attaque, une action et une défense (homme à homme, drop, hedge, blitz, ICE, changements, zones, pressing). Dix joueurs lisent et réagissent seuls, possession après possession. Touchez-en un pour comprendre pourquoi.',
+            })}
+          </p>
+        </div>
+        <span className="inline-flex h-11 shrink-0 items-center rounded bg-clock px-5 text-[14px] font-semibold text-black transition-transform group-hover:translate-x-0.5">
+          {tr({ en: 'Open the simulator', fr: 'Ouvrir le simulateur' })} ›
+        </span>
+      </button>
+
       <div className="mt-7 grid gap-6 rounded-md border border-line bg-panel p-5 sm:grid-cols-2">
         <div>
           <LevelPicker label={t('lab.offense')} value={off} onChange={(v) => set({ off: v })} tone="off" />

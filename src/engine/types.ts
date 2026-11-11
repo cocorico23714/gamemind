@@ -189,12 +189,16 @@ export interface Key {
 export interface BallSeg {
   t0: number;
   t1: number;
-  type: 'hold' | 'pass' | 'shot';
+  /** 'free': the ball flying or bouncing on its own (rebounds, through the net), along `pts`. */
+  type: 'hold' | 'pass' | 'shot' | 'free';
   holder?: string;
   from?: string;
   to?: string;
   pass?: PassType;
   made?: boolean;
+  /** The basket a shot goes at (world). Defaults to the half-court rim. */
+  rim?: Vec2;
+  pts?: { t: number; x: number; y: number; z: number }[];
 }
 
 export interface Mark {

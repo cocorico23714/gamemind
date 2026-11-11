@@ -23,6 +23,8 @@ function pathOf(tab: string, v: View): { route: string; path: string } {
       return { route: '/level/[id]', path: `/level/${v.id}` };
     case 'scenario':
       return { route: '/read/[id]', path: `/read/${v.id}` };
+    case 'sim':
+      return { route: '/simulator', path: '/simulator' };
     default:
       return { route: `/${tab}`, path: `/${tab}` };
   }

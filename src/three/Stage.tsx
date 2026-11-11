@@ -111,9 +111,32 @@ function Ball() {
 /* ---------------- camera ---------------- */
 
 /** Fixed and tracking court views. Player-lock views are computed per frame in the rig. */
+/** Full court (simulator) and which basket the offense attacks: fixed views flip to that end. */
+export const courtView = { full: false, far: false };
+
 function presets(mode: CameraMode, narrow: boolean): { pos: THREE.Vector3; look: THREE.Vector3 } {
-  const bx = ballState.x;
-  const bz = ballState.z;
+  const r = presetsNear(mode, narrow);
+  if (!courtView.far || mode === 'broadcast' || mode === 'follow') return r;
+  const flip = (v: THREE.Vector3) => new THREE.Vector3(-v.x, v.y, 28 - v.z);
+  return { pos: flip(r.pos), look: flip(r.look) };
+}
+
+function presetsNear(mode: CameraMode, narrow: boolean): { pos: THREE.Vector3; look: THREE.Vector3 } {
+  const bx = courtView.far ? -ballState.x : ballState.x;
+  const bz = courtView.far ? 28 - ballState.z : ballState.z;
+  if (mode === 'broadcast' && courtView.full) {
+    // Full court: the TV camera follows the ball end to end.
+    const z = Math.max(2.5, Math.min(25.5, ballState.z));
+    return { pos: new THREE.Vector3(-13, 6, z + (courtView.far ? -1.5 : 1.5)), look: new THREE.Vector3(ballState.x * 0.5, 1.0, z) };
+  }
+  if (mode === 'follow') {
+    const rim = courtView.far ? { x: 0, z: 28 - COURT.rim.z } : COURT.rim;
+    const dir = new THREE.Vector3(rim.x - ballState.x, 0, rim.z - ballState.z);
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, courtView.far ? 1 : -1);
+    dir.normalize();
+    const pos = new THREE.Vector3(ballState.x, 0, ballState.z).add(dir.clone().multiplyScalar(-6.5)).add(new THREE.Vector3(0, 3.6, 0));
+    return { pos, look: new THREE.Vector3(ballState.x, 0.9, ballState.z).add(dir.multiplyScalar(3)) };
+  }
   switch (mode) {
     case 'court':
       return { pos: new THREE.Vector3(narrow ? -15 : -14, narrow ? 10 : 8, narrow ? 7.5 : 6.5), look: new THREE.Vector3(0, 0.6, 5.8) };
@@ -126,14 +149,6 @@ function presets(mode: CameraMode, narrow: boolean): { pos: THREE.Vector3; look:
       return { pos: new THREE.Vector3(1.2, 4.2, -5.2), look: new THREE.Vector3(0, 1, 7) };
     case 'overhead':
       return { pos: new THREE.Vector3(0, narrow ? 26 : 20, 7.4), look: new THREE.Vector3(0, 0, 6.6) };
-    case 'follow': {
-      // Chase camera behind the ball, looking at the rim.
-      const dir = new THREE.Vector3(COURT.rim.x - bx, 0, COURT.rim.z - bz);
-      if (dir.lengthSq() < 0.01) dir.set(0, 0, -1);
-      dir.normalize();
-      const pos = new THREE.Vector3(bx, 0, bz).add(dir.clone().multiplyScalar(-6.5)).add(new THREE.Vector3(0, 3.6, 0));
-      return { pos, look: new THREE.Vector3(bx, 0.9, bz).add(dir.multiplyScalar(3)) };
-    }
     default:
       return { pos: new THREE.Vector3(0, 9, 20), look: new THREE.Vector3(0, 0.5, 5) };
   }
@@ -417,6 +432,10 @@ export interface StageProps {
   onEnd?: () => void;
   /** Studio: enables dragging players on the floor. */
   onDrag?: (id: string, x: number, z: number) => void;
+  /** Simulator: draw the full court with both baskets. */
+  fullCourt?: boolean;
+  /** Simulator: the offense attacks the far basket (fixed camera views turn around). */
+  attackFar?: boolean;
 }
 
 function DragPlane({ onDrag, dragging, setDragging }: { onDrag: (id: string, x: number, z: number) => void; dragging: string | null; setDragging: (s: string | null) => void }) {
@@ -441,6 +460,8 @@ function DragPlane({ onDrag, dragging, setDragging }: { onDrag: (id: string, x: 
 export function Stage(props: StageProps) {
   const { scenario, frozen, showOverlays, camera, selected, onSelect, onEnd, onDrag, vision } = props;
   const focus = props.focus ?? scenario.user;
+  courtView.full = !!props.fullCourt;
+  courtView.far = !!props.attackFar;
   const quality = useSettings((s) => s.quality);
   const overlays = useSettings((s) => s.overlays);
   // Adaptive resolution: start at the device's pixel ratio (capped) and step down
@@ -505,15 +526,15 @@ export function Stage(props: StageProps) {
           intensity={1.35}
           castShadow={q === 'high'}
           shadow-mapSize={[device.shadowMap, device.shadowMap]}
-          shadow-camera-left={-12}
-          shadow-camera-right={12}
-          shadow-camera-top={12}
-          shadow-camera-bottom={-12}
+          shadow-camera-left={props.fullCourt ? -18 : -12}
+          shadow-camera-right={props.fullCourt ? 18 : 12}
+          shadow-camera-top={props.fullCourt ? 22 : 12}
+          shadow-camera-bottom={props.fullCourt ? -22 : -12}
           shadow-bias={-0.0004}
         />
         <spotLight position={[0, 14, 6]} angle={0.9} penumbra={0.8} intensity={q === 'high' ? 60 : 30} distance={40} decay={1.6} />
         <FrameDriver onEnd={onEnd} />
-        <Court quality={q} />
+        <Court quality={q} full={props.fullCourt} />
         {scenario.players.map((p) => (
           <Humanoid
             key={p.id}

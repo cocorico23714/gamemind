@@ -3,10 +3,35 @@ import * as THREE from 'three';
 import { COURT } from '@/engine/court';
 import { FLOOR, floorTexture } from './textures';
 
-export function Court({ quality }: { quality: 'high' | 'low' }) {
+/** The court. `full` draws both halves (two baskets) for the simulator. */
+export function Court({ quality, full = false }: { quality: 'high' | 'low'; full?: boolean }) {
+  if (!full) return <HalfCourt quality={quality} />;
+  return (
+    <group>
+      <HalfCourt quality={quality} cut />
+      <group position={[0, 0, 28]} rotation-y={Math.PI}>
+        <HalfCourt quality={quality} cut noArena />
+      </group>
+    </group>
+  );
+}
+
+function HalfCourt({ quality, cut = false, noArena = false }: { quality: 'high' | 'low'; cut?: boolean; noArena?: boolean }) {
   const tex = useMemo(() => floorTexture(quality), [quality]);
   const w = FLOOR.x1 - FLOOR.x0;
-  const d = FLOOR.z1 - FLOOR.z0;
+  const zEnd = cut ? 14 : FLOOR.z1;
+  const d = zEnd - FLOOR.z0;
+  // Cropped to the half-court line when two halves meet (no overlap, no flicker).
+  const floorGeo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(w, d);
+    if (cut) {
+      const vMin = (FLOOR.z1 - zEnd) / (FLOOR.z1 - FLOOR.z0);
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, vMin + uv.getY(i) * (1 - vMin));
+      uv.needsUpdate = true;
+    }
+    return g;
+  }, [w, d, cut, zEnd]);
   const netGeo = useMemo(() => {
     // A tapered net from the rim down, drawn as line segments.
     const pts: THREE.Vector3[] = [];
@@ -26,13 +51,14 @@ export function Court({ quality }: { quality: 'high' | 'low' }) {
   return (
     <group>
       {/* arena floor beyond the court */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, -0.01, 6]} receiveShadow>
-        <planeGeometry args={[80, 80]} />
-        <meshStandardMaterial color="#10151d" roughness={1} />
-      </mesh>
+      {!noArena && (
+        <mesh rotation-x={-Math.PI / 2} position={[0, -0.01, cut ? 14 : 6]} receiveShadow>
+          <planeGeometry args={[80, cut ? 100 : 80]} />
+          <meshStandardMaterial color="#10151d" roughness={1} />
+        </mesh>
+      )}
       {/* the court */}
-      <mesh rotation-x={-Math.PI / 2} position={[(FLOOR.x0 + FLOOR.x1) / 2, 0, (FLOOR.z0 + FLOOR.z1) / 2]} receiveShadow>
-        <planeGeometry args={[w, d]} />
+      <mesh rotation-x={-Math.PI / 2} position={[(FLOOR.x0 + FLOOR.x1) / 2, 0, (FLOOR.z0 + zEnd) / 2]} receiveShadow geometry={floorGeo}>
         <meshStandardMaterial map={tex} roughness={0.42} metalness={0.02} />
       </mesh>
 

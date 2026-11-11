@@ -7,7 +7,8 @@ export type View =
   | { kind: 'tab' }
   | { kind: 'level'; id: string }
   | { kind: 'concept'; id: string }
-  | { kind: 'scenario'; id: string; off: Level; def: Level; source: 'lab' | 'level' | 'daily' | 'weekly' | 'studio' | 'recommend'; levelId?: string };
+  | { kind: 'scenario'; id: string; off: Level; def: Level; source: 'lab' | 'level' | 'daily' | 'weekly' | 'studio' | 'recommend'; levelId?: string }
+  | { kind: 'sim' };
 
 interface Nav {
   tab: Tab;
@@ -22,7 +23,7 @@ const TABS: Tab[] = ['today', 'journey', 'lab', 'library', 'profile', 'studio', 
 
 function writeHash(tab: Tab, view: View) {
   try {
-    const h = view.kind === 'concept' ? `concept-${view.id}` : tab;
+    const h = view.kind === 'concept' ? `concept-${view.id}` : view.kind === 'sim' ? 'sim' : tab;
     if (location.hash.slice(1) !== h) history.replaceState(null, '', `#${h}`);
   } catch {
     /* ignore */
@@ -33,6 +34,7 @@ function readHash(): { tab: Tab; view: View } {
   try {
     const h = location.hash.slice(1);
     if (h.startsWith('concept-')) return { tab: 'library', view: { kind: 'concept', id: h.slice(8) } };
+    if (h === 'sim') return { tab: 'lab', view: { kind: 'sim' } };
     if ((TABS as string[]).includes(h)) return { tab: h as Tab, view: { kind: 'tab' } };
   } catch {
     /* ignore */
