@@ -22,12 +22,12 @@ import { contacts } from './bodies';
 export const frames: Record<string, PlayerFrame> = {};
 export const ballState = { holder: null as string | null, x: 0, y: 1, z: 6 };
 
-const SKIN = ['#3b2216', '#55321f', '#6e4128', '#8a5536', '#a86f4b', '#c48c66', '#dcae8a', '#ecc9a9'];
-const HAIR = ['#0e0907', '#1a120c', '#2a1b11', '#3b2716', '#120d0a', '#4b321b', '#6b4a2b'];
+export const SKIN = ['#3b2216', '#55321f', '#6e4128', '#8a5536', '#a86f4b', '#c48c66', '#dcae8a', '#ecc9a9'];
+export const HAIR = ['#0e0907', '#1a120c', '#2a1b11', '#3b2716', '#120d0a', '#4b321b', '#6b4a2b'];
 type HairStyle = 'buzz' | 'afro' | 'fade' | 'locs' | 'bald' | 'waves';
 const STYLES: HairStyle[] = ['buzz', 'afro', 'fade', 'locs', 'bald', 'waves', 'fade', 'buzz'];
 
-const hashId = (s: string) => {
+export const hashId = (s: string) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -47,7 +47,7 @@ function lathe(profile: [number, number][], seg: number, scaleZ = 1, scaleX = 1)
   return g;
 }
 
-interface Pose {
+export interface Pose {
   bob: number; // pelvis vertical offset (m)
   jump: number;
   crouch: number;
@@ -63,7 +63,7 @@ interface Pose {
   wrL: number; wrR: number;
 }
 
-const NEUTRAL: Pose = {
+export const NEUTRAL: Pose = {
   bob: 0, jump: 0, crouch: 0.02, lean: 0.05, twist: 0, sway: 0, headYaw: 0,
   hipLx: -0.04, hipRx: -0.04, hipLz: -0.05, hipRz: 0.05,
   kneeL: 0.1, kneeR: 0.1, ankL: -0.06, ankR: -0.06,
@@ -72,7 +72,7 @@ const NEUTRAL: Pose = {
 };
 
 /** Footwork and upper body for one frame. `cyc` is the stride phase in radians. */
-function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boolean, seed: number): Pose {
+export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boolean, seed: number): Pose {
   const p: Pose = { ...NEUTRAL };
   const moving = f.speed > 0.35;
 

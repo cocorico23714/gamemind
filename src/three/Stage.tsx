@@ -11,6 +11,7 @@ import { deviceProfile } from './device';
 import { COURT } from '@/engine/court';
 import { Court } from './Court';
 import { Humanoid, ballState, frames } from './Humanoid';
+import { Athlete } from './Athlete';
 import { ballTexture } from './textures';
 import { live, usePlayback } from './playback';
 import { resetBodies, resolveBodies } from './bodies';
@@ -536,8 +537,8 @@ export function Stage(props: StageProps) {
         <FrameDriver onEnd={onEnd} />
         <Court quality={q} full={props.fullCourt} />
         {scenario.players.map((p) => (
-          <Humanoid
-            key={p.id}
+          <Suspense key={p.id} fallback={<Humanoid def={p} color={p.team === 'O' ? OFF_COLOR : DEF_COLOR} trim={p.team === 'O' ? OFF_TRIM : DEF_TRIM} isUser={p.id === scenario.user} selected={selected === p.id} quality={q} />}>
+          <Athlete
             def={p}
             color={p.team === 'O' ? OFF_COLOR : DEF_COLOR}
             trim={p.team === 'O' ? OFF_TRIM : DEF_TRIM}
@@ -551,6 +552,7 @@ export function Stage(props: StageProps) {
             }}
             onHover={setHover}
           />
+          </Suspense>
         ))}
         <Ball />
         {frozen && showOverlays && <Overlays frozen={frozen} show={overlays} userIsOffense={userIsOffense} />}
