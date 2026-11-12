@@ -69,6 +69,7 @@ if (typeof window !== 'undefined') {
     const r = readHash();
     const cur = useNav.getState();
     if (r.view.kind === 'concept' && (cur.view.kind !== 'concept' || cur.view.id !== r.view.id)) useNav.setState({ tab: 'library', view: r.view });
+    else if (r.view.kind === 'sim' && cur.view.kind !== 'sim') useNav.setState({ tab: 'lab', view: r.view, stack: [] });
     else if (r.view.kind === 'tab' && r.tab !== cur.tab) useNav.setState({ tab: r.tab, view: { kind: 'tab' }, stack: [] });
   });
 }

@@ -15,6 +15,7 @@ import { dailyChallenge } from './content/curriculum';
 import { useT } from './i18n';
 import type { Grade } from './engine/types';
 import { FeedbackPanel } from './features/feedback/Feedback';
+import { ConsentBanner } from './features/consent/ConsentBanner';
 import { SimView } from './features/sim/SimView';
 
 const RANK: Record<Grade, number> = { excellent: 5, good: 4, acceptable: 3, risky: 2, poor: 1 };
@@ -63,6 +64,7 @@ export default function App() {
       <ScenarioView />
       {view.kind === 'sim' && <SimView onExit={() => useNav.getState().back()} />}
       <FeedbackPanel />
+      <ConsentBanner />
     </>
   );
 }

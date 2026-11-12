@@ -9,6 +9,7 @@ import { LEVEL_NAMES } from '@/engine/difficulty';
 import type { Level, Scenario } from '@/engine/types';
 import { LEVELS } from '@/engine/types';
 import { useT } from '@/i18n';
+import { track } from '@/analytics';
 import { Simulation, type Decision, type Possession, type SimSnapshot } from '@/sim';
 import type { DefSystem, OffAction, OffSystem, SimConfig, StartKind } from '@/sim/core';
 import { explain } from '@/sim/explain';
@@ -163,6 +164,7 @@ export function SimView({ onExit }: { onExit: () => void }) {
   }, [step]);
 
   const run = () => {
+    track('sim_play', { mode, offense: setup.offense, action: setup.action, defense: setup.defense, start: setup.start });
     const sim = new Simulation(cfg(setup, `sim-${Date.now() % 100000}`));
     simRef.current = sim;
     setPanel('watch');
@@ -198,6 +200,7 @@ export function SimView({ onExit }: { onExit: () => void }) {
     const sim = simRef.current;
     if (!sim || !decision) return;
     sim.choose(id);
+    track('sim_read', { pass_no: decision.passNo, choice: decision.options.find((o) => o.id === id)?.kind ?? 'other', same_as_model: id === decision.best });
     setReads((r) => r.map((x, i) => (i === r.length - 1 ? { ...x, chosen: id } : x)));
     const from = decision.t;
     setDecision(null);
@@ -218,6 +221,7 @@ export function SimView({ onExit }: { onExit: () => void }) {
   };
   const showModelWay = () => {
     if (!startSnap.current) return;
+    track('sim_model_way');
     const m = Simulation.modelWay(startSnap.current);
     setModelView(m);
     setClip(m.clip);
