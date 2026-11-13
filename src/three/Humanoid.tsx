@@ -214,7 +214,7 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
         p.lean = 0.12;
       } else {
         const v = (u - 0.28) / 0.72; // rise, release, follow through
-        p.jump = Math.sin(Math.min(1, v * 1.15) * Math.PI) * 0.4;
+        p.jump = Math.sin(Math.min(1, v * 1.15) * Math.PI) * 0.3;
         p.kneeL = p.kneeR = 0.12 + Math.max(0, v - 0.75) * 1.4;
         p.hipLx = p.hipRx = -0.06;
         p.ankL = p.ankR = 0.35 * (1 - v);
@@ -258,7 +258,7 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
       break;
     case 'contest': {
       const u = Math.min(1, f.since / 0.6);
-      p.jump = Math.sin(u * Math.PI) * 0.32;
+      p.jump = Math.sin(u * Math.PI) * 0.26;
       p.shRx = -3.0;
       p.shLx = -2.2;
       p.elR = -0.04;

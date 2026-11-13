@@ -78,11 +78,22 @@ export function useRun(scenario: Scenario, off: Level, def: Level, opts: { recor
     } else enterDecide();
   }, [windowSec, enterDecide]);
 
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const previewRef = useRef<string | null>(null);
+  const frozenRef = useRef<Frozen | null>(null);
+  frozenRef.current = frozen;
+
   const onClipEnd = useCallback(() => {
     const p = phaseRef.current;
     if (p === 'setup') enterRead();
     else if (p === 'playing') setPhase('feedback');
-  }, [enterRead]);
+    else if ((p === 'decide' || p === 'scout') && previewRef.current && frozenRef.current) {
+      // The preview is over: back to the frozen picture, the question still open.
+      previewRef.current = null;
+      setPreviewId(null);
+      load(staticClip(frozenRef.current), false);
+    }
+  }, [enterRead, load]);
 
   const dp = scenario.decisions[dpId];
   const optionLabel = (id: string) => dp?.options.find((o) => o.id === id);
@@ -117,6 +128,8 @@ export function useRun(scenario: Scenario, off: Level, def: Level, opts: { recor
   const choose = useCallback(
     (optionId: string) => {
       if (phaseRef.current !== 'decide' || !evalr || !frozen) return;
+      previewRef.current = null;
+      setPreviewId(null);
       const oe = evalr.options.find((o) => o.optionId === optionId)!;
       const out = sampleOutcome(oe, rng(`${scenario.id}:${dpId}:${optionId}:${attempt}:${Math.random()}`));
       const nextId = oe.next ?? oe.cont;
@@ -147,6 +160,30 @@ export function useRun(scenario: Scenario, off: Level, def: Level, opts: { recor
     }
   }, [now, deadline, phase, record]);
   const remaining = deadline ? Math.max(0, (deadline - now) / 1000) : null;
+
+  /**
+   * Before answering: watch what an option is (the action itself, cut before its result),
+   * so the choice is made on what you saw, not on the wording. The clock waits meanwhile.
+   */
+  const preview = useCallback(
+    (optionId: string) => {
+      const p = phaseRef.current;
+      if ((p !== 'decide' && p !== 'scout') || !evalr || !frozen) return;
+      const oe = evalr.options.find((o) => o.optionId === optionId);
+      if (!oe) return;
+      const out = sampleOutcome(oe, rng(`preview:${scenario.id}:${dpId}:${optionId}`));
+      const full = consequenceClip(frozen, { ...out, advanced: false });
+      // Show the move starting and the first reaction, not how it ends.
+      const cut = Math.min(full.duration, Math.max(1.1, Math.min(1.9, full.duration * 0.55)));
+      const shotSeg = full.ball.find((b) => b.type === 'shot');
+      const clip = { ...full, duration: shotSeg ? Math.min(cut, shotSeg.t0 + 0.28) : cut };
+      previewRef.current = optionId;
+      setPreviewId(optionId);
+      setDeadline((d) => (d ? d + clip.duration * 1000 + 600 : d));
+      load(clip, true);
+    },
+    [evalr, frozen, scenario, dpId, load],
+  );
 
   /** Watch what another option would have produced (not recorded). */
   const watch = useCallback(
@@ -204,5 +241,5 @@ export function useRun(scenario: Scenario, off: Level, def: Level, opts: { recor
   }, [enterRead]);
 
   const actor = dp?.actor ?? scenario.user;
-  return { phase, dp, dpId, frozen, evalr, choice, compareId, steps, runScore, remaining, windowSec, onClipEnd, choose, watch, replayMine, advance, retry, canAdvance, optionLabel, ready: enterDecide, skipSetup, actor };
+  return { preview, previewId, phase, dp, dpId, frozen, evalr, choice, compareId, steps, runScore, remaining, windowSec, onClipEnd, choose, watch, replayMine, advance, retry, canAdvance, optionLabel, ready: enterDecide, skipSetup, actor };
 }

@@ -113,3 +113,17 @@ export function sideOf(p: Vec2): 'left' | 'right' | 'middle' {
   if (p.x < -0.8) return 'left';
   return 'middle';
 }
+
+
+/**
+ * A realistic shot arc. Layups barely clear the rim; a three peaks around 4.8 m.
+ * Returns the release height, the peak, and the real flight time under gravity.
+ */
+export function shotArc(d: number): { y0: number; apex: number; flight: number } {
+  const close = d < 2.4;
+  const y0 = close ? 2.75 : 2.45;
+  const apex = close ? 3.05 + 0.22 + d * 0.1 : Math.min(5.0, 3.05 + 0.42 + d * 0.2);
+  const g = 9.81;
+  const flight = Math.sqrt((2 * (apex - y0)) / g) + Math.sqrt((2 * (apex - 3.08)) / g);
+  return { y0, apex, flight };
+}

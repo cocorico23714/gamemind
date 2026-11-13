@@ -1,3 +1,5 @@
+import { ConceptDemo } from './ConceptDemo';
+import { demoFor } from '@/content/demos';
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '@/i18n';
 import { useNav } from '@/state/nav';
@@ -60,7 +62,7 @@ export function Library() {
                     <span className="flex items-center gap-2">
                       <span className="text-[15px] font-semibold hover:underline">{tr(c.name)}</span>
                       {DEEP[c.id] && <span className="rounded-sm bg-ink/5 px-1 font-mono text-[9.5px] uppercase text-mute">+</span>}
-                      {scenariosFor(c.id).length > 0 && <span className="rounded-sm bg-off/10 px-1 font-mono text-[9.5px] uppercase text-off">3D</span>}
+                      {(scenariosFor(c.id).length > 0 || demoFor(c.id)) && <span className="rounded-sm bg-off/10 px-1 font-mono text-[9.5px] uppercase text-off">3D</span>}
                     </span>
                     <span className="mt-0.5 line-clamp-2 block text-[13.5px] leading-snug text-mute">{tr(c.definition)}</span>
                   </button>
@@ -124,6 +126,7 @@ export function ConceptPage({ id }: { id: string }) {
             <h2 className="eyebrow">{t('lib.application')}</h2>
             <p className="mt-1 text-[16px] leading-relaxed">{tr(c.application)}</p>
           </div>
+          <ConceptDemo conceptId={c.id} />
           {deep && (
             <>
               <div>

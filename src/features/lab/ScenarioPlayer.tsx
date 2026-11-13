@@ -416,18 +416,28 @@ function DecisionPanel({ run, scenario }: { run: ReturnType<typeof useRun>; scen
       {run.remaining !== null && run.windowSec && <Timer remaining={run.remaining} total={run.windowSec} />}
       <ol className="mt-3 space-y-1.5">
         {run.dp.options.map((o, i) => (
-          <li key={o.id}>
+          <li key={o.id} className={`flex items-stretch gap-1.5 rounded ${run.previewId === o.id ? 'ring-1 ring-[#f2b33d]' : ''}`}>
             <button
               onClick={() => run.choose(o.id)}
-              className="group flex w-full items-center gap-3 rounded border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left text-[14.5px] font-medium text-white transition-colors hover:border-white/30 hover:bg-white/[0.08] active:bg-white/[0.12]"
+              className="group flex min-w-0 flex-1 items-center gap-3 rounded border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left text-[14.5px] font-medium text-white transition-colors hover:border-white/30 hover:bg-white/[0.08] active:bg-white/[0.12]"
             >
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-white/15 font-mono text-[11px] text-white/60 group-hover:text-white">{i + 1}</span>
               <span className="min-w-0 flex-1">{tr(o.label)}</span>
               <IChevron size={16} className="shrink-0 text-white/30 group-hover:text-white/70" />
             </button>
+            <button
+              onClick={() => run.preview(o.id)}
+              aria-label={tr({ en: 'Watch this option in 3D', fr: 'Voir cette option en 3D' })}
+              title={tr({ en: 'Watch this option in 3D', fr: 'Voir cette option en 3D' })}
+              className={`flex w-12 shrink-0 flex-col items-center justify-center rounded border text-[10px] font-semibold uppercase tracking-wide transition-colors ${run.previewId === o.id ? 'border-[#f2b33d] bg-[#f2b33d]/15 text-[#f2b33d]' : 'border-white/10 bg-white/[0.04] text-white/60 hover:border-white/30 hover:text-white'}`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+              3D
+            </button>
           </li>
         ))}
       </ol>
+      <p className="mt-2 text-[12px] leading-snug text-white/45">{tr({ en: 'Tap 3D to watch what an option looks like before you answer. The clock waits.', fr: 'Touchez 3D pour voir à quoi ressemble une option avant de répondre. Le chrono attend.' })}</p>
       <p className="mt-3 hidden font-mono text-[10.5px] text-white/35 lg:block">{t('play.keys', { n: run.dp.options.length })}</p>
       <div className="mt-5">
         <ScoutingReport scenario={scenario} dp={run.dp} frozen={run.frozen} actor={run.actor} compact={!!run.windowSec} />

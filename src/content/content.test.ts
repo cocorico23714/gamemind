@@ -1,6 +1,8 @@
 import { CONCEPTS, CONCEPT_BY_ID, LEVELS_ALL, questionsForLevel, TIERS } from './curriculum';
 import { SCENARIOS } from './scenarios';
 import { DEEP } from './encyclopedia';
+import { DEMO_IDS, demoFor } from './demos';
+import { scenariosFor } from './curriculum';
 
 test('curriculum has eight tiers and more than 1,000 levels', () => {
   expect(TIERS).toHaveLength(8);
@@ -39,4 +41,10 @@ test('every quiz level produces answerable questions with four distinct options'
       expect(q.options.some((o) => o.id === q.answer)).toBe(true);
     }
   }
+});
+
+test('3D demonstrations point at real concepts and cover at least 40% of the library', () => {
+  for (const id of DEMO_IDS) expect(CONCEPT_BY_ID[id], id).toBeDefined();
+  const with3d = CONCEPTS.filter((c) => demoFor(c.id) || scenariosFor(c.id).length > 0).length;
+  expect(with3d / CONCEPTS.length).toBeGreaterThan(0.4);
 });

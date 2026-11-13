@@ -48,8 +48,8 @@ export function deviceProfile(): DeviceProfile {
   else if (strongGpu && (mem === undefined || mem >= 4) && cores >= 4) tier = 'high';
   else if (!mobile && (mem === undefined || mem >= 4)) tier = 'high';
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  // Phone screens are dense; beyond ~1.6x the GPU pays for pixels the eye cannot see.
-  const maxDpr = tier === 'low' ? Math.min(dpr, 1.0) : mobile ? Math.min(dpr, tier === 'high' ? 1.7 : 1.35) : Math.min(dpr, 2);
+  // Sharp picture first: strong phones render at up to 2.25x, desktops at up to 2.5x.
+  const maxDpr = tier === 'low' ? Math.min(dpr, 1.0) : mobile ? Math.min(dpr, tier === 'high' ? 2.25 : 1.6) : Math.min(dpr, 2.5);
   cached = { tier, mobile, touch, gpu, maxDpr, shadowMap: tier === 'high' ? (mobile ? 1024 : 2048) : 512 };
   return cached;
 }

@@ -3,7 +3,7 @@
  * possession changes, inbounds and the shot clock. Every ball event is also written
  * to the recorder as a ball segment, so the 3D view draws exactly what happened.
  */
-import { clamp, dist, distToRim, isThree } from '@/engine/court';
+import { clamp, dist, distToRim, isThree, shotArc } from '@/engine/court';
 import type { Bi } from '@/engine/types';
 import {
   DT,
@@ -145,7 +145,8 @@ export function startShot(w: World, r: Recorder, id: string, pullup: boolean) {
   const pts = shotPts(at);
   const k = shotKind(at);
   const release = k === 'rim' ? 0.28 : 0.42;
-  const flight = k === 'rim' ? 0.45 : 0.75 + distToRim(at) * 0.045;
+  const flight = shotArc(distToRim(at)).flight;
+  void k;
   let blocked: string | undefined;
   if (closest && (k === 'rim' || k === 'floater') && space < 1.0) {
     const d = w.byId[closest];

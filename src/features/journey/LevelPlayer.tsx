@@ -1,3 +1,4 @@
+import { ConceptDemo } from '@/features/library/ConceptDemo';
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useT } from '@/i18n';
@@ -82,6 +83,9 @@ function Learn({ l, onBack }: { l: LevelDef; onBack: () => void }) {
       <div className="mt-6 border-l-2 border-clock pl-4">
         <div className="eyebrow">{t('lib.application')}</div>
         <p className="mt-1 text-[16px] leading-relaxed">{tr(c.application)}</p>
+      </div>
+      <div className="mt-6">
+        <ConceptDemo conceptId={c.id} />
       </div>
       {deep && (
         <div className="mt-6">

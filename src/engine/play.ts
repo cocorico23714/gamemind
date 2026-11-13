@@ -1,4 +1,4 @@
-import { COURT, dist, isThree, pointSeg, spot } from './court';
+import { COURT, dist, isThree, pointSeg, spot, shotArc } from './court';
 import { DEFENSE, OFFENSE } from './difficulty';
 import { passRisk } from './evaluate';
 import type { Frozen } from './resolve';
@@ -151,11 +151,11 @@ export function sampleBall(clip: Clip, t: number, playerPos: (id: string) => Vec
   const from = playerPos(seg.from!);
   const rim = seg.rim ?? COURT.rim;
   const d = dist(from, rim);
-  const apex = 3.05 + 1.2 + d * 0.12;
-  const y0 = 2.45;
-  const y1 = 3.12;
-  const yMid = apex;
-  const yy = (1 - u) * (1 - u) * y0 + 2 * (1 - u) * u * (2 * yMid - (y0 + y1) / 2) + u * u * y1;
+  // True projectile: up at release speed, down under gravity, whatever the clip's timing.
+  const arc = shotArc(d);
+  const tt = u * arc.flight;
+  const v0 = Math.sqrt(2 * 9.81 * (arc.apex - arc.y0));
+  const yy = Math.max(3.08 * (u >= 1 ? 1 : 0), arc.y0 + v0 * tt - 0.5 * 9.81 * tt * tt);
   if (u < 1 || t < seg.t1) return { x: from.x + (rim.x - from.x) * u, y: yy, z: from.z + (rim.z - from.z) * u, holder: null, seg };
   return { x: rim.x, y: 3.1, z: rim.z, holder: null, seg };
 }

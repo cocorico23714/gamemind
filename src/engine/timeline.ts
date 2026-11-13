@@ -2,7 +2,7 @@
  * Timeline compiler. Scenarios describe actions; this turns them into keyframes
  * for ten players and a ball. Nothing here knows about any specific scenario.
  */
-import { COURT, dist, spot, toward } from './court';
+import { COURT, dist, spot, toward, shotArc } from './court';
 import { DEFENSE } from './difficulty';
 import { disguisePositions, freeze, type Frozen } from './resolve';
 import { trackDefenders, type AnimWindow } from './choreo';
@@ -198,7 +198,7 @@ export class ClipBuilder {
     const release = at + 0.42;
     if (this.holder) this.ball.push({ t0: this.holdStart, t1: release, type: 'hold', holder: this.holder });
     this.pose(id, 'shoot', at, 0.75);
-    const flight = 0.55 + dist(this.pos[id], COURT.rim) * 0.07;
+    const flight = shotArc(dist(this.pos[id], COURT.rim)).flight;
     this.ball.push({ t0: release, t1: release + flight, type: 'shot', from: id, made });
     this.holder = null;
     this.key(id, at + 0.75, this.pos[id], this.rest[id]);

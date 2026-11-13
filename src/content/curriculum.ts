@@ -9,17 +9,18 @@ import { rng } from '@/engine/rng';
 import { ALL_SCENARIOS, GENERATED_IDS, SIGNATURE } from './scenarios/levels';
 import { T1, T2, T3, T4 } from './taxonomy-a';
 import { T5, T6, T7, T8 } from './taxonomy-b';
+import { X1, X2, X3, X4, X5, X6, X7 } from './taxonomy-c';
 import type { Concept, Tier } from './taxonomy-types';
 import { b } from './kit';
 
 export const TIERS: Tier[] = [
-  { n: 1, name: b('Basketball Foundations', 'Les fondations'), tagline: b('The court, the rules, the five positions and the core skills.', 'Le terrain, les règles, les cinq postes et les fondamentaux.'), stages: T1 },
-  { n: 2, name: b('Offensive Fundamentals', 'Fondamentaux offensifs'), tagline: b('Screens, cuts and the two-player actions every offense is built on.', 'Écrans, coupes et actions à deux sur lesquels repose toute attaque.'), stages: T2 },
-  { n: 3, name: b('Defensive Fundamentals', 'Fondamentaux défensifs'), tagline: b('Guarding the ball, helping, recovering and defending screens.', 'Défendre le porteur, aider, revenir et défendre les écrans.'), stages: T3 },
-  { n: 4, name: b('Offensive Systems', 'Systèmes offensifs'), tagline: b('How actions combine into offenses, sets and counters.', 'Comment les actions se combinent en attaques, systèmes et réponses.'), stages: T4 },
-  { n: 5, name: b('Defensive Systems', 'Systèmes défensifs'), tagline: b('Man, zone, presses and the rules that hold them together.', 'Individuelle, zones, presses et les règles qui les tiennent.'), stages: T5 },
-  { n: 6, name: b('Advanced Tactics', 'Tactique avancée'), tagline: b('Creating, preserving and taking away advantages.', 'Créer, conserver et retirer des avantages.'), stages: T6 },
-  { n: 7, name: b('Game Intelligence', 'Intelligence de jeu'), tagline: b('Reading tendencies, the clock and the scouting report.', 'Lire les tendances, le chrono et le scouting.'), stages: T7 },
+  { n: 1, name: b('Basketball Foundations', 'Les fondations'), tagline: b('The court, the rules, the five positions and the core skills.', 'Le terrain, les règles, les cinq postes et les fondamentaux.'), stages: [...T1, ...X1] },
+  { n: 2, name: b('Offensive Fundamentals', 'Fondamentaux offensifs'), tagline: b('Screens, cuts and the two-player actions every offense is built on.', 'Écrans, coupes et actions à deux sur lesquels repose toute attaque.'), stages: [...T2, ...X2] },
+  { n: 3, name: b('Defensive Fundamentals', 'Fondamentaux défensifs'), tagline: b('Guarding the ball, helping, recovering and defending screens.', 'Défendre le porteur, aider, revenir et défendre les écrans.'), stages: [...T3, ...X3] },
+  { n: 4, name: b('Offensive Systems', 'Systèmes offensifs'), tagline: b('How actions combine into offenses, sets and counters.', 'Comment les actions se combinent en attaques, systèmes et réponses.'), stages: [...T4, ...X4] },
+  { n: 5, name: b('Defensive Systems', 'Systèmes défensifs'), tagline: b('Man, zone, presses and the rules that hold them together.', 'Individuelle, zones, presses et les règles qui les tiennent.'), stages: [...T5, ...X5] },
+  { n: 6, name: b('Advanced Tactics', 'Tactique avancée'), tagline: b('Creating, preserving and taking away advantages.', 'Créer, conserver et retirer des avantages.'), stages: [...T6, ...X6] },
+  { n: 7, name: b('Game Intelligence', 'Intelligence de jeu'), tagline: b('Reading tendencies, the clock and the scouting report.', 'Lire les tendances, le chrono et le scouting.'), stages: [...T7, ...X7] },
   { n: 8, name: b('Elite Basketball Intelligence', 'Intelligence d’élite'), tagline: b('Building systems and thinking like a coach.', 'Construire des systèmes et penser comme un coach.'), stages: T8 },
 ];
 

@@ -12,6 +12,7 @@ import { COURT } from '@/engine/court';
 import { Court } from './Court';
 import { Humanoid, ballState, frames } from './Humanoid';
 import { Athlete } from './Athlete';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ballTexture } from './textures';
 import { live, usePlayback } from './playback';
 import { resetBodies, resolveBodies } from './bodies';
@@ -501,12 +502,19 @@ export function Stage(props: StageProps) {
       dpr={dpr}
       frameloop={visible ? 'always' : 'never'}
       camera={{ position: [0, 9, 22], fov: 42, near: 0.1, far: 120 }}
-      gl={{ antialias: q === 'high' && dpr < 1.9, powerPreference: 'high-performance' }}
+      gl={{ antialias: q === 'high', powerPreference: 'high-performance' }}
       onPointerMissed={() => onSelect(null)}
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.05;
         scene.background = new THREE.Color('#0b0e14');
+        // Soft reflected arena light on skin, jerseys and the floor (no download: built in code).
+        if (q === 'high') {
+          const pm = new THREE.PMREMGenerator(gl);
+          scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+          scene.environmentIntensity = 0.45;
+          pm.dispose();
+        }
         scene.fog = new THREE.Fog('#0b0e14', 30, 60);
       }}
     >
