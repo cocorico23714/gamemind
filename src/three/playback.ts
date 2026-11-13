@@ -55,3 +55,6 @@ export const live = {
   gaze: {} as Record<string, number>,
   marks: [] as Mark[],
 };
+
+// Debug: with ?debug in the address, the replay can be stepped from the browser console.
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __pb: typeof usePlayback }).__pb = usePlayback;

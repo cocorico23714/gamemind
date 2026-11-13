@@ -86,7 +86,7 @@ describe('5-on-5 simulator', () => {
 
   it('a Hall-of-Fame team beats a rookie team over many possessions', () => {
     let margin = 0;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 14; k++) {
       const s = sim({ level: 'hof', levelB: 'rookie', seed: `lv-${k}` });
       for (let i = 0; i < 12; i++) s.next();
       margin += s.w.score.A - s.w.score.B;

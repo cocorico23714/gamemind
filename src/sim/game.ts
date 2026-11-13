@@ -4,7 +4,7 @@
  * to the recorder as a ball segment, so the 3D view draws exactly what happened.
  */
 import { clamp, dist, distToRim, isThree, shotArc } from '@/engine/court';
-import type { Bi } from '@/engine/types';
+import type { Anim, Bi } from '@/engine/types';
 import {
   DT,
   RIM,
@@ -19,8 +19,10 @@ import {
   posA,
   say,
   segDist,
+  setTask,
   sub,
   toW,
+  toward,
   type Agent,
   type Recorder,
   type Side,
@@ -47,8 +49,8 @@ export function makeProb(w: World, a: Agent, at: { x: number; z: number }, space
   const k = shotKind(at);
   const A = a.def.attrs;
   let p: number;
-  if (k === 'rim') p = 0.5 + A.finishing * 0.0028;
-  else if (k === 'floater') p = 0.3 + (A.mid * 0.6 + A.finishing * 0.4) * 0.0017;
+  if (k === 'rim') p = 0.45 + A.finishing * 0.0028;
+  else if (k === 'floater') p = 0.33 + (A.mid * 0.6 + A.finishing * 0.4) * 0.0019;
   else if (k === 'mid') p = 0.29 + A.mid * 0.0021;
   else p = 0.17 + A.three * 0.0027 + (Math.abs(at.x) > 6.3 && at.z < 3 ? 0.025 : 0);
   if (k === 'three' && distToRim(at) > 8.2) p -= (distToRim(at) - 8.2) * 0.06;
@@ -138,25 +140,59 @@ export function startPass(w: World, r: Recorder, from: string, to: string, kind:
 
 /* ---------------- shots ---------------- */
 
-export function startShot(w: World, r: Recorder, id: string, pullup: boolean) {
-  const at = posA(w, id);
+export type Finish = 'layup' | 'reverse' | 'euro' | 'dunk' | 'alleyoop' | 'floater' | 'stepback' | 'putback';
+
+const FINISH: Record<Finish, { anim: Anim; release: number; en: string; fr: string }> = {
+  layup: { anim: 'layup', release: 0.34, en: 'lays it up', fr: 'monte au lay-up' },
+  reverse: { anim: 'reverse', release: 0.42, en: 'goes under the rim for a reverse layup', fr: 'passe sous le cercle pour un lay-up renversé' },
+  euro: { anim: 'euro', release: 0.52, en: 'euro-steps around the helper', fr: 'contourne l’aide en euro step' },
+  dunk: { anim: 'dunk', release: 0.4, en: 'rises for the dunk', fr: 's’élève pour le dunk' },
+  alleyoop: { anim: 'alleyoop', release: 0.16, en: 'catches the lob in the air: alley-oop', fr: 'attrape le lob en l’air : alley-oop' },
+  floater: { anim: 'floater', release: 0.3, en: 'floats it over the big', fr: 'tente le floater par-dessus l’intérieur' },
+  putback: { anim: 'layup', release: 0.24, en: 'puts the rebound back up', fr: 'remet le rebond au panier' },
+  stepback: { anim: 'stepback', release: 0.56, en: 'steps back for the jumper', fr: 'recule d’un appui pour tirer' },
+};
+
+export function startShot(w: World, r: Recorder, id: string, pullup: boolean, finish?: Finish) {
+  const a = w.byId[id];
+  const here = posA(w, id);
   const { space, protector, closest } = spaceAt(w, id);
-  const p = makeProb(w, w.byId[id], at, space, pullup, protector, closest);
-  const pts = shotPts(at);
-  const k = shotKind(at);
-  const release = k === 'rim' ? 0.28 : 0.42;
-  const flight = shotArc(distToRim(at)).flight;
-  void k;
+  let k = shotKind(here);
+  const F = finish ? FINISH[finish] : null;
+  const release = F ? F.release : k === 'rim' ? 0.28 : 0.42;
+  // Where the ball leaves the hand: he keeps moving during a finish, hops back on a step-back.
+  const velA = w.attack === 'near' ? a.vel : { x: -a.vel.x, z: -a.vel.z };
+  let at = here;
+  if (finish === 'stepback') at = toward(here, RIM, -0.85);
+  else if (finish === 'dunk' || finish === 'alleyoop') at = toward(RIM, here, Math.min(0.55, distToRim(here)));
+  else if (finish === 'reverse') at = { x: RIM.x - Math.sign(here.x - RIM.x || 1) * 0.55, z: RIM.z - 0.15 };
+  else if (finish === 'layup' || finish === 'euro' || finish === 'putback') at = toward(RIM, here, Math.min(1.05, distToRim(here)));
+  void velA;
+  // The move changes the look he gets.
+  // Finishes are judged where the ball is released, not where the move started.
+  const judged = finish && finish !== 'floater' ? at : here;
+  let p = makeProb(w, a, judged, space + (finish === 'euro' ? 0.6 : finish === 'stepback' ? 0.8 : finish === 'floater' ? 0.9 : finish === 'reverse' || finish === 'putback' ? 0.3 : 0), pullup || finish === 'stepback', finish === 'reverse' || finish === 'floater' ? protector * 0.5 : protector, closest);
+  if (finish === 'dunk') p = Math.max(p, 0.9 - protector * 0.25);
+  if (finish === 'alleyoop') p = 0.86 - protector * 0.2;
+  const pts = shotPts(judged);
+  const slam = finish === 'dunk' || finish === 'alleyoop';
+  const flight = slam ? 0.16 : shotArc(distToRim(at)).flight;
+  k = shotKind(judged);
   let blocked: string | undefined;
-  if (closest && (k === 'rim' || k === 'floater') && space < 1.0) {
+  if (closest && (k === 'rim' || k === 'floater') && space < 1.0 && finish !== 'alleyoop') {
     const d = w.byId[closest];
-    if (w.rand() < 0.1 * (d.def.attrs.rimProtect / 100) * brain(w, d).contest + 0.02) blocked = closest;
+    if (w.rand() < (0.1 * (d.def.attrs.rimProtect / 100) * brain(w, d).contest + 0.02) * (finish === 'euro' || finish === 'reverse' ? 0.5 : 1)) blocked = closest;
   }
   const made = !blocked && w.rand() < p;
   w.ball = { mode: 'shot', shooter: id, t0: w.t + release, t1: w.t + release + flight, from: at, made, pts, blocked, rim: RIM };
-  w.byId[id].act = { anim: 'shoot', until: w.t + 0.75 };
+  a.act = { anim: F ? F.anim : 'shoot', until: w.t + Math.max(0.75, release + 0.4) };
   ballSeg(r, { t0: w.t - r.t0, t1: w.t + release - r.t0, type: 'hold', holder: id });
-  ballSeg(r, { t0: w.t + release - r.t0, t1: w.t + release + flight - r.t0, type: 'shot', from: id, made, rim: toW(w, RIM) });
+  ballSeg(r, { t0: w.t + release - r.t0, t1: w.t + release + flight - r.t0, type: 'shot', from: id, made, rim: toW(w, RIM), at: finish ? toW(w, at) : undefined, flat: slam || undefined });
+  if (finish) {
+    // Carry him through the move: to the rim on a finish, back on a step-back.
+    setTask(w, a, { kind: `finish-${finish}`, to: at, gait: finish === 'stepback' ? 'run' : 'sprint', face: 'rim' }, { key: `finish-${finish}`, vars: { pct: Math.round(p * 100) } });
+    a.nextThink = w.t + release + 0.3;
+  }
   w.phase = 'shot';
   const label: Record<ShotKind, Bi> = {
     rim: { en: 'at the rim', fr: 'près du cercle' },
@@ -164,7 +200,9 @@ export function startShot(w: World, r: Recorder, id: string, pullup: boolean) {
     mid: { en: 'mid-range', fr: 'mi-distance' },
     three: { en: 'three', fr: 'à trois points' },
   };
-  say(w, { en: `${nameOf(w, id)} shoots: ${label[k].en} (${Math.round(p * 100)}%, ${space > 2.3 ? 'open' : space > 1.2 ? 'some space' : 'contested'})`, fr: `${nameOf(w, id)} tire : ${label[k].fr} (${Math.round(p * 100)} %, ${space > 2.3 ? 'seul' : space > 1.2 ? 'un peu d’espace' : 'contesté'})` }, 'off');
+  const open = { en: space > 2.3 ? 'open' : space > 1.2 ? 'some space' : 'contested', fr: space > 2.3 ? 'seul' : space > 1.2 ? 'un peu d’espace' : 'contesté' };
+  if (F) say(w, { en: `${nameOf(w, id)} ${F.en} (${Math.round(p * 100)}%, ${open.en})`, fr: `${nameOf(w, id)} ${F.fr} (${Math.round(p * 100)} %, ${open.fr})` }, 'off');
+  else say(w, { en: `${nameOf(w, id)} shoots: ${label[k].en} (${Math.round(p * 100)}%, ${open.en})`, fr: `${nameOf(w, id)} tire : ${label[k].fr} (${Math.round(p * 100)} %, ${open.fr})` }, 'off');
   w.board[w.offense].shotBy = id;
 }
 
@@ -194,6 +232,12 @@ export function stepBall(w: World, r: Recorder) {
     w.ball = { mode: 'held', holder: catcher, dribbling: false, since: w.t };
     w.byId[catcher].act = { anim: 'catch', until: w.t + 0.3 };
     ballSeg(r, { t0: rt(w.t), t1: rt(w.t) + 60, type: 'hold', holder: catcher });
+    // A lob caught at the rim with nobody on top of him: finish it in the air.
+    if (!b.steal && b.kind === 'lob' && distToRim(posA(w, catcher)) < 2.4 && spaceAt(w, catcher).space > 0.7 && (w.byId[catcher].def.heightCm >= 198 || w.byId[catcher].def.attrs.finishing >= 84)) {
+      callout(w, catcher, { en: 'Alley-oop!', fr: 'Alley-oop !' }, 'off');
+      startShot(w, r, catcher, false, 'alleyoop');
+      return;
+    }
     if (b.steal) {
       callout(w, catcher, { en: 'Steal!', fr: 'Interception !' }, 'def');
       say(w, { en: `${nameOf(w, catcher)} jumps the passing lane: steal.`, fr: `${nameOf(w, catcher)} coupe la ligne de passe : interception.` }, 'def');
@@ -291,7 +335,7 @@ export function stepBall(w: World, r: Recorder) {
       return;
     }
     w.ball = { mode: 'held', holder: best.id, dribbling: false, since: w.t };
-    best.act = { anim: 'catch', until: w.t + 0.35 };
+    best.act = { anim: 'rebound', until: w.t + 0.45 };
     ballSeg(r, { t0: rt(w.t), t1: rt(w.t) + 60, type: 'hold', holder: best.id });
     if (best.side === w.offense) {
       callout(w, best.id, { en: 'Offensive board', fr: 'Rebond offensif' }, 'off');

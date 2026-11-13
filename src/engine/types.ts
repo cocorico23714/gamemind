@@ -178,7 +178,21 @@ export type Anim =
   | 'closeout'
   | 'post'
   | 'box'
-  | 'contest';
+  | 'contest'
+  // finishes and moves
+  | 'layup'
+  | 'reverse'
+  | 'euro'
+  | 'dunk'
+  | 'alleyoop'
+  | 'floater'
+  | 'stepback'
+  | 'crossover'
+  | 'spin'
+  | 'hesi'
+  | 'btl'
+  | 'btb'
+  | 'rebound';
 
 export interface Key {
   t: number;
@@ -198,6 +212,10 @@ export interface BallSeg {
   made?: boolean;
   /** The basket a shot goes at (world). Defaults to the half-court rim. */
   rim?: Vec2;
+  /** Where the ball leaves the hand (world). Defaults to the shooter's position. */
+  at?: Vec2;
+  /** A dunk: the ball goes straight down from the hand into the rim. */
+  flat?: boolean;
   pts?: { t: number; x: number; y: number; z: number }[];
 }
 

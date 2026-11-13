@@ -231,7 +231,8 @@ export function Athlete({ def, color, trim, isUser, selected, quality, onSelect,
 
     const { B, hipsRest } = model;
     root.position.set(f.p.x, c.jump, f.p.z);
-    root.rotation.y = heading.current;
+    c.yaw = target.yaw;
+    root.rotation.y = heading.current + c.yaw;
     B.hips.position.set(hipsRest.x, hipsRest.y + (-c.crouch + c.bob) / S, hipsRest.z);
     B.hips.rotation.set(0, -c.twist * 0.5, c.sway);
     B.spine.rotation.set(c.lean * 0.35, c.twist * 0.3, -c.sway * 0.2);

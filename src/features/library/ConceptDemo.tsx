@@ -32,7 +32,7 @@ const DEMO_SCENARIO: Scenario = {
 /** A possession where the concept really happens (tries a few, keeps the first that qualifies). */
 export function demoPossession(conceptId: string, demo: Demo, n: number): Possession {
   let last: Possession | null = null;
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 48; i++) {
     const sim = new Simulation({
       teams: {
         A: { players: TEAM_A, name: { en: 'Red', fr: 'Rouges' }, offense: demo.offense, action: demo.action, defense: 'man', level: 'allstar' },

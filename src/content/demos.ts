@@ -64,6 +64,18 @@ const RECIPES = {
   getBack: R('5out', 'auto', 'man', 'defRebound', 'Watch Blue: first protect the rim, then stop the ball, then everyone finds a player.', 'Regardez les Bleus : d’abord protéger le cercle, puis stopper le ballon, puis chacun trouve un joueur.'),
   steal: R('5out', 'auto', 'man', 'steal', 'A steal: Red attacks with more players than Blue has back.', 'Une interception : les Rouges attaquent en supériorité numérique.'),
   glass: R('4out1in', 'auto', 'man', 'set', 'When the shot goes up, watch each blue defender find his man and box him out.', 'Quand le tir part, regardez chaque défenseur bleu trouver son joueur et l’écarter du rebond.'),
+  layup: R('5out', 'wingDrive', 'man', 'set', 'The drive ends with a layup: two steps, take-off on one leg, the ball off the glass.', 'La pénétration se termine par un lay-up : deux appuis, impulsion sur une jambe, le ballon avec la planche.', ['finish-layup']),
+  reverse: R('5out', 'cornerDrive', 'drop', 'set', 'A baseline drive with a defender on his hip: he goes under the rim and finishes on the other side.', 'Une pénétration ligne de fond avec un défenseur sur la hanche : il passe sous le cercle et finit de l’autre côté.', ['finish-reverse'], 'baseline'),
+  euro: R('4out1in', 'sidePnR', 'drop', 'set', 'A defender stands in his path. Watch the two long steps, one each way, around him.', 'Un défenseur est sur sa route. Regardez les deux grands appuis, un de chaque côté, pour le contourner.', ['finish-euro']),
+  floater: R('4out1in', 'baselineDrive', 'drop', 'set', 'A big waits near the rim, so he releases a soft, high shot early, over him.', 'Un intérieur attend près du cercle : il lâche tôt un tir doux et haut, par-dessus lui.', ['finish-floater'], 'baseline'),
+  dunk: R('4out1in', 'cornerDrive', 'man', 'set', 'The lane is clear: he rises off two feet and puts the ball through the rim.', 'Le couloir est libre : il s’élève à deux pieds et met le ballon dans le cercle.', ['finish-dunk'], 'baseline'),
+  oop: R('5out', 'pop', 'blitz', 'set', 'Two defenders go to the ball. A lob goes over the defense to a teammate at the rim, who finishes in the air.', 'Deux défenseurs montent sur le ballon. Un lob passe au-dessus de la défense vers un coéquipier au cercle, qui conclut en l’air.', ['finish-alleyoop']),
+  stepback: R('4out1in', 'highPnR', 'blitz', 'set', 'Guarded closely off the dribble: he pushes off, hops back and shoots with the space he created.', 'Défendu de près sur le dribble : il pousse, recule d’un appui et tire avec l’espace créé.', ['finish-stepback']),
+  cross: R('5out', 'wingDrive', 'man', 'set', 'The drive starts with a crossover: the ball snaps from one hand to the other and he goes.', 'La pénétration démarre par un crossover : le ballon change de main d’un coup et il part.', ['crossover']),
+  spin: R('4out1in', 'iso', 'man', 'set', 'A defender cuts him off with his chest: he turns his back and spins around the contact.', 'Un défenseur lui coupe la route avec le torse : il tourne le dos et pivote autour du contact.', ['spin']),
+  hesi: R('5out', 'topDrive', 'man', 'set', 'He slows as if he were stopping; when the defender stands up, he bursts past him.', 'Il ralentit comme pour s’arrêter ; quand le défenseur se redresse, il accélère et passe.', ['hesitation']),
+  sizeUp: R('5out', 'wingDrive', 'man', 'set', 'Before he attacks, the ball handler sizes up his defender: between the legs, behind the back, then the first step.', 'Avant d’attaquer, le porteur jauge son défenseur : entre les jambes, dans le dos, puis le premier pas.'),
+  putback: R('5out', 'cornerDrive', 'drop', 'set', 'A miss, an offensive rebound with nobody boxing him out, and straight back up.', 'Un tir raté, un rebond offensif sans défenseur au contact, et il remonte aussitôt.', ['finish-putback'], 'middle'),
 } satisfies Record<string, Demo>;
 
 type Key = keyof typeof RECIPES;
@@ -73,9 +85,11 @@ const MAP: Record<string, Key> = {
   // foundations
   spacing: 'fiveOut', 'ball-movement': 'zone23', 'player-movement': 'motion', relocation: 'wingDrive', rebounding: 'glass', 'transition-basketball': 'lanes',
   'offensive-positioning': 'fiveOut', 'defensive-positioning': 'fiveOut', 'player-responsibilities': 'fourOut',
-  'attack-the-closeout': 'wingDrive', 'retreat-dribble': 'pnrBlitz', 'pull-up-jumper': 'pnrDrop', 'catch-and-shoot': 'wingDrive', layup: 'cornerDrive',
+  'attack-the-closeout': 'wingDrive', 'retreat-dribble': 'pnrBlitz', 'pull-up-jumper': 'pnrDrop', 'catch-and-shoot': 'wingDrive', layup: 'layup',
   'outlet-pass': 'outlet', 'pitch-ahead-pass': 'outlet', 'entry-pass': 'post', 'kick-out-pass': 'cornerDrive', 'drive-and-kick': 'wingDrive', 'extra-pass': 'topDrive', 'ball-reversal': 'zone23',
   'eight-second-rule': 'press', 'illegal-screen': 'pnrDrop',
+  'reverse-layup': 'reverse', 'euro-step': 'euro', floater: 'floater', dunk: 'dunk', 'alley-oop': 'oop', 'lob-pass': 'oop', 'step-back': 'stepback', crossover: 'cross', 'spin-move': 'spin',
+  'between-the-legs': 'sizeUp', 'behind-the-back': 'sizeUp', hesitation: 'hesi', 'put-back': 'putback', shooting: 'wingDrive', dribbling: 'sizeUp', passing: 'zone23', 'weak-side-rebound': 'glass',
   // offensive fundamentals
   screens: 'pnrDrop', 'on-ball-screens': 'pnrHedge', 'off-ball-screens': 'pindown', 'flare-screens': 'flare', 'down-screens': 'pindown', 'pin-down-screens': 'pindown', 'back-screens': 'backscreen',
   'stagger-screens': 'stagger', 'slip-screens': 'pnrSlip', dho: 'dho', 'give-and-go': 'giveGo', isolation: 'iso', 'pick-and-roll': 'pnrDrop', 'pick-and-pop': 'pnrPop', 'post-ups': 'post',

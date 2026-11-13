@@ -61,6 +61,8 @@ export interface Pose {
   shLx: number; shRx: number; shLz: number; shRz: number; shLy: number; shRy: number;
   elL: number; elR: number;
   wrL: number; wrR: number;
+  /** Extra turn of the whole body (spin move), radians. */
+  yaw: number;
 }
 
 export const NEUTRAL: Pose = {
@@ -69,6 +71,7 @@ export const NEUTRAL: Pose = {
   kneeL: 0.1, kneeR: 0.1, ankL: -0.06, ankR: -0.06,
   shLx: 0.06, shRx: 0.06, shLz: -0.16, shRz: 0.16, shLy: 0, shRy: 0,
   elL: -0.28, elR: -0.28, wrL: 0, wrR: 0,
+  yaw: 0,
 };
 
 /** Footwork and upper body for one frame. `cyc` is the stride phase in radians. */
@@ -256,6 +259,209 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
       p.hipLx = p.hipRx = -0.3;
       p.ankL = p.ankR = -0.18;
       break;
+    case 'layup':
+    case 'reverse':
+    case 'floater': {
+      // Last step, one-leg take-off, knee drive, ball up with one hand.
+      const dur = f.anim === 'floater' ? 0.6 : 0.75;
+      const u = Math.min(1, f.since / dur);
+      const lift = Math.max(0, Math.min(1, (u - 0.22) / 0.78));
+      const top = f.anim === 'floater' ? 0.24 : 0.42;
+      p.jump = Math.sin(lift * Math.PI) * top;
+      p.lean = 0.14 * (1 - lift);
+      p.hipRx = -0.35 - 1.0 * Math.sin(lift * Math.PI * 0.9); // knee drive
+      p.kneeR = 0.5 + 1.1 * Math.sin(lift * Math.PI * 0.9);
+      p.hipLx = 0.15 * lift;
+      p.kneeL = u < 0.22 ? 0.55 : 0.12 + 0.5 * Math.max(0, lift - 0.7);
+      p.ankL = 0.3 * lift;
+      p.shRx = -1.3 - 1.65 * Math.min(1, lift * 1.6);
+      p.elR = -1.3 * (1 - Math.min(1, lift * 1.5)) - 0.08;
+      p.wrR = lift > 0.5 ? 0.9 : 0.1;
+      p.shLx = -1.1;
+      p.elL = -1.25;
+      p.shLz = -0.3;
+      if (f.anim === 'reverse') {
+        p.twist = 0.75 * lift;
+        p.lean = -0.12 * lift;
+        p.headYaw = 0.6 * lift;
+      }
+      break;
+    }
+    case 'euro': {
+      // A long step one way, a long step the other way, then up.
+      const u = Math.min(1, f.since / 0.9);
+      if (u < 0.56) {
+        const side = u < 0.28 ? 1 : -1;
+        const k = Math.sin(((u % 0.28) / 0.28) * Math.PI);
+        p.sway = 0.24 * side * k;
+        p.twist = -0.3 * side * k;
+        p.crouch = 0.12;
+        p.lean = 0.2;
+        p.hipLz = side > 0 ? -0.55 * k : -0.1;
+        p.hipRz = side < 0 ? 0.55 * k : 0.1;
+        p.hipLx = side > 0 ? -0.5 * k : 0.2;
+        p.hipRx = side < 0 ? -0.5 * k : 0.2;
+        p.kneeL = p.kneeR = 0.6;
+        p.shRx = p.shLx = -1.1;
+        p.elR = p.elL = -1.5;
+        p.shRz = -0.25 * side;
+        p.shLz = -0.25 * side;
+      } else {
+        const lift = (u - 0.56) / 0.44;
+        p.jump = Math.sin(lift * Math.PI) * 0.38;
+        p.hipRx = -0.35 - 0.9 * Math.sin(lift * Math.PI * 0.9);
+        p.kneeR = 0.5 + 1.0 * Math.sin(lift * Math.PI * 0.9);
+        p.kneeL = 0.12;
+        p.shRx = -1.3 - 1.65 * Math.min(1, lift * 1.6);
+        p.elR = -1.3 * (1 - Math.min(1, lift * 1.5)) - 0.08;
+        p.wrR = lift > 0.5 ? 0.9 : 0.1;
+        p.shLx = -1.1;
+        p.elL = -1.25;
+      }
+      break;
+    }
+    case 'dunk':
+    case 'alleyoop': {
+      // Gather, rise off two feet, ball high behind the head, throw it down.
+      const gather = f.anim === 'dunk' ? 0.26 : 0.04;
+      const dur = f.anim === 'dunk' ? 0.95 : 0.7;
+      const u = Math.min(1, f.since / dur);
+      if (u < gather) {
+        const k = u / gather;
+        p.crouch = 0.2 * k;
+        p.kneeL = p.kneeR = 1.0 * k;
+        p.hipLx = p.hipRx = -0.6 * k;
+        p.ankL = p.ankR = -0.4 * k;
+        p.lean = 0.2;
+        p.shRx = p.shLx = -1.2;
+        p.elR = p.elL = -1.6;
+      } else {
+        const v = (u - gather) / (1 - gather);
+        p.jump = Math.sin(Math.min(1, v * 1.05) * Math.PI) * 0.66;
+        const slam = Math.max(0, Math.min(1, (v - 0.42) / 0.2));
+        p.shRx = -3.25 + 0.95 * slam;
+        p.shLx = f.anim === 'dunk' ? -3.1 + 0.9 * slam : -1.4;
+        p.elR = -0.9 * (1 - slam) - 0.1;
+        p.elL = -0.8;
+        p.wrR = 1.3 * slam;
+        p.kneeL = p.kneeR = 0.25 + 0.75 * Math.sin(v * Math.PI);
+        p.hipLx = p.hipRx = -0.25 - 0.3 * Math.sin(v * Math.PI);
+        p.lean = -0.1 + 0.25 * slam;
+      }
+      break;
+    }
+    case 'stepback': {
+      // Push off the front foot, hop back, land balanced, then the jumper.
+      const u = f.since;
+      if (u < 0.34) {
+        const k = Math.sin((u / 0.34) * Math.PI);
+        p.jump = 0.1 * k;
+        p.lean = -0.16 * k + 0.1;
+        p.crouch = 0.14;
+        p.hipLx = -0.75 * k;
+        p.hipRx = 0.35 * k;
+        p.kneeL = 0.35 + 0.3 * k;
+        p.kneeR = 0.8;
+        p.shRx = p.shLx = -1.15;
+        p.elR = -1.7;
+        p.elL = -1.5;
+      } else {
+        const v = Math.min(1, (u - 0.34) / 0.55);
+        p.jump = Math.sin(Math.min(1, v * 1.15) * Math.PI) * 0.3;
+        p.kneeL = p.kneeR = v < 0.2 ? 0.8 * (1 - v / 0.2) + 0.12 : 0.12;
+        p.shRx = -2.9;
+        p.shLx = -2.4;
+        p.elR = v < 0.4 ? -1.4 * (1 - v / 0.4) : -0.05;
+        p.elL = -0.7;
+        p.wrR = v > 0.4 ? 1.25 : 0;
+        p.lean = -0.06;
+      }
+      break;
+    }
+    case 'crossover':
+    case 'hesi': {
+      const u = Math.min(1, f.since / 0.36);
+      const k = Math.sin(u * Math.PI);
+      if (moving) stride(0.7, 0.7);
+      else stance(0.6);
+      if (f.anim === 'crossover') {
+        // Low, weight thrown one way, ball snapped across the body.
+        p.crouch = 0.2;
+        p.lean = 0.34;
+        p.sway = 0.26 * (u < 0.5 ? k : -k);
+        p.twist = -0.45 * (u < 0.5 ? k : -k);
+        p.shRx = -0.55;
+        p.shRz = 0.3 - 0.85 * u;
+        p.elR = -0.55;
+        p.wrR = 0.6;
+        p.shLx = -0.7;
+        p.elL = -0.9;
+      } else {
+        // Hesitation: stand up as if stopping, shoulders rise, then go.
+        p.crouch = 0.14 * (1 - k);
+        p.lean = 0.24 - 0.22 * k;
+        p.shRx = -0.75 - 0.3 * k;
+        p.elR = -0.95;
+        p.wrR = 0.5;
+        p.shLx = -0.8;
+        p.elL = -1.1;
+        p.headYaw = 0;
+      }
+      break;
+    }
+    case 'spin': {
+      const u = Math.min(1, f.since / 0.55);
+      if (moving) stride(0.6, 0.6);
+      p.yaw = Math.PI * 2 * (u * u * (3 - 2 * u));
+      p.crouch = 0.16;
+      p.lean = 0.2;
+      p.shRx = -0.9;
+      p.elR = -1.5;
+      p.shRz = -0.2;
+      p.shLx = -0.9;
+      p.elL = -1.4;
+      break;
+    }
+    case 'btl':
+    case 'btb': {
+      const u = Math.min(1, f.since / 0.5);
+      const k = Math.sin(u * Math.PI);
+      stance(0.62);
+      p.lean = 0.34;
+      if (f.anim === 'btl') {
+        // Split stance, ball pushed down through the legs.
+        p.hipLx = -0.75;
+        p.hipRx = 0.25;
+        p.kneeL = 0.85;
+        p.kneeR = 0.7;
+        p.shRx = -0.25 - 0.15 * k;
+        p.shRz = 0.25 - 0.7 * k;
+        p.elR = -0.35;
+        p.wrR = 0.7;
+        p.twist = -0.25 * k;
+      } else {
+        // Ball wrapped behind the back.
+        p.shRx = 0.15 + 0.55 * k;
+        p.shRz = 0.3 - 0.55 * k;
+        p.elR = -0.75;
+        p.wrR = 0.4;
+        p.twist = 0.3 * k;
+        p.lean = 0.2;
+      }
+      p.shLx = -0.8;
+      p.elL = -1.0;
+      break;
+    }
+    case 'rebound': {
+      const u = Math.min(1, f.since / 0.45);
+      p.jump = Math.sin(u * Math.PI) * 0.4;
+      p.shRx = p.shLx = -3.05 + 1.6 * Math.max(0, u - 0.55) * 2.2;
+      p.elR = p.elL = -0.15 - 1.2 * Math.max(0, u - 0.55) * 2.2;
+      p.kneeL = p.kneeR = 0.2 + 0.5 * u;
+      p.hipLz = -0.22;
+      p.hipRz = 0.22;
+      break;
+    }
     case 'contest': {
       const u = Math.min(1, f.since / 0.6);
       p.jump = Math.sin(u * Math.PI) * 0.26;
@@ -546,7 +752,8 @@ export function Humanoid({ def, color, trim, isUser, selected, quality, onSelect
     for (const key of Object.keys(target) as (keyof Pose)[]) c[key] += (target[key] - c[key]) * k;
 
     root.position.set(f.p.x, c.jump, f.p.z);
-    root.rotation.y = heading.current;
+    c.yaw = target.yaw;
+    root.rotation.y = heading.current + c.yaw;
     r.pelvis.current!.position.y = geo.hipY - c.crouch + c.bob;
     r.pelvis.current!.rotation.set(0, -c.twist * 0.5, c.sway);
     r.spine.current!.rotation.set(c.lean, c.twist, -c.sway * 0.6);

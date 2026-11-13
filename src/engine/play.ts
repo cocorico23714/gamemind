@@ -148,9 +148,14 @@ export function sampleBall(clip: Clip, t: number, playerPos: (id: string) => Vec
     return { x: l.x, y: l.y, z: l.z, holder: null, seg };
   }
   // shot
-  const from = playerPos(seg.from!);
+  const from = seg.at ?? playerPos(seg.from!);
   const rim = seg.rim ?? COURT.rim;
   const d = dist(from, rim);
+  if (seg.flat) {
+    // Dunk: carried above the rim, then thrown down through it.
+    const e = u * u;
+    return { x: from.x + (rim.x - from.x) * u, y: 3.38 - 0.3 * e, z: from.z + (rim.z - from.z) * u, holder: null, seg };
+  }
   // True projectile: up at release speed, down under gravity, whatever the clip's timing.
   const arc = shotArc(d);
   const tt = u * arc.flight;

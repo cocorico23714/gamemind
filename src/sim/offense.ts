@@ -34,7 +34,7 @@ import {
   type Why,
   type World,
 } from './core';
-import { PASS_SPEED, makeProb, nameOf, passRisk, pickUp, shotKind, shotPts, spaceAt, startDribble, startPass, startShot } from './game';
+import { type Finish, PASS_SPEED, makeProb, nameOf, passRisk, pickUp, shotKind, shotPts, spaceAt, startDribble, startPass, startShot } from './game';
 import { directOffense, playOf, spacingHint, startPlay } from '@/brain/play';
 import { decide, exploreOf, toChoices, waiting, type RawOpt } from '@/brain/decide';
 
@@ -310,6 +310,7 @@ export function thinkOffense(w: World, r: Recorder) {
       go(w, ha, slotPos(w, ha), 'rim', { key: 'bring-to-spot', vars: { system: FORMATIONS[w.cfg.teams[w.offense].offense].name.en, systemfr: FORMATIONS[w.cfg.teams[w.offense].offense].name.fr } }, 'jog');
     } else {
       go(w, ha, posA(w, H), 'rim', { key: 'size-up' }, 'walk');
+      if (!ha.act || w.t >= ha.act.until + 0.35) ha.act = { anim: Math.floor(w.t * 1.3) % 2 ? 'btl' : 'btb', until: w.t + 0.5 };
     }
     const ready = offs.every((a) => a.id === H || dist(posA(w, a.id), slotPos(w, a)) < 1.6) || w.t - B.setAt > 2.2;
     if (ready && w.t - B.setAt > 0.9) {
@@ -375,11 +376,13 @@ export function handlerOptions(w: World, a: Agent, bias: Record<string, number> 
   // Shot.
   const range = isThree(me) ? distToRim(me) < 8.3 : true;
   if (range) {
-    const p = makeProb(w, a, me, space, dribbling, protector);
-    const pts = shotPts(me);
+    // A good handler guarded tightly off the dribble can step back to make room.
+    const stepBack = dribbling && space < 1.5 && r > 4.2 && a.def.attrs.handle >= 76;
+    const p = makeProb(w, a, stepBack ? toward(me, RIM, -0.85) : me, space + (stepBack ? 0.8 : 0), dribbling, protector);
+    const pts = shotPts(stepBack ? toward(me, RIM, -0.85) : me);
     let ev = p * pts;
     if (shotKind(me) === 'mid') ev *= 0.95;
-    if (space < 1.0 && shotKind(me) !== 'rim') ev *= 0.85;
+    if (space < 1.0 && shotKind(me) !== 'rim' && !stepBack) ev *= 0.85;
     opts.push({ kind: 'shoot', ev: ev + (bias.shoot ?? 0), why: { key: 'shoot', vars: { kind: shotKind(me), pct: Math.round(p * 100), space: space.toFixed(1) } } });
   }
   // Drive: is there a lane? From a wing or corner: baseline or middle. From the top: left or right.
@@ -467,9 +470,12 @@ function handlerThink(w: World, r: Recorder, a: Agent) {
   // Putback after an offensive rebound at the rim.
   if (B.oreb && w.t - B.oreb < 0.8 && distToRim(me) < 2.4) {
     B.oreb = undefined;
-    callout(w, a.id, { en: 'Put-back', fr: 'Remise' }, 'off');
-    startShot(w, r, a.id, false);
-    return;
+    // Only if nobody boxed him out: otherwise he resets the offense.
+    if (spaceAt(w, a.id).space > 0.75) {
+      callout(w, a.id, { en: 'Put-back', fr: 'Claquette' }, 'off');
+      startShot(w, r, a.id, false, 'putback');
+      return;
+    }
   }
   if (dr) return driving(w, r, a, dr);
   const bias: Record<string, number> = {};
@@ -513,16 +519,28 @@ export function execute(w: World, r: Recorder, a: Agent, pick: Opt, opts: Opt[],
   const top = [...opts].sort((x, y) => y.ev - x.ev).slice(0, 3);
   const alts = top.map((o) => `${o.kind === 'pass' ? `pass ${short(w, o.to!)}` : o.kind === 'drive' ? `drive ${o.side}` : o.kind} ${o.ev.toFixed(2)}`).join(' · ');
   switch (pick.kind) {
-    case 'shoot':
+    case 'shoot': {
       setTask(w, a, { kind: 'shoot', to: me, gait: 'walk', face: 'rim' }, { ...pick.why, vars: { ...pick.why.vars, alts } });
-      startShot(w, r, a.id, w.ball.mode === 'held' && w.ball.dribbling);
+      const offDribble = w.ball.mode === 'held' && w.ball.dribbling;
+      const tight = spaceAt(w, a.id).space < 1.5;
+      // Off the dribble with a defender on him: a good handler creates room with a step-back.
+      if (offDribble && tight && distToRim(me) > 4.2 && a.def.attrs.handle >= 76) {
+        callout(w, a.id, { en: 'Step-back', fr: 'Step-back' }, 'off');
+        startShot(w, r, a.id, true, 'stepback');
+      } else if (distToRim(me) < 2.3) startShot(w, r, a.id, false, 'layup');
+      else startShot(w, r, a.id, offDribble);
       return;
+    }
     case 'pass': {
       const to = pick.to!;
       const tp = posA(w, to);
       const across = Math.abs(tp.x - me.x) > 8;
       const nearRim = distToRim(tp) < 2.6;
-      const kind: keyof typeof PASS_SPEED = passKind ?? (across ? 'skip' : nearRim ? 'bounce' : B.drive ? 'kick' : 'chest');
+      const rec = w.byId[to];
+      const recSpace = spaceAt(w, to).space;
+      const lobOk = nearRim && recSpace > 1.1 && distToRim(me) > 3.5 && (rec.def.heightCm >= 198 || rec.def.attrs.finishing >= 84);
+      const kind: keyof typeof PASS_SPEED = passKind === 'lob' && !lobOk ? 'bounce' : (passKind ?? (across ? 'skip' : lobOk ? 'lob' : nearRim ? 'bounce' : B.drive ? 'kick' : 'chest'));
+      if (kind === 'lob') callout(w, a.id, { en: 'Lob', fr: 'Lob' }, 'off');
       setTask(w, a, { kind: 'pass', to: me, gait: 'walk', face: tp }, { ...pick.why, vars: { ...pick.why.vars, alts } });
       startPass(w, r, a.id, to, kind);
       B.drive = undefined;
@@ -535,6 +553,12 @@ export function execute(w: World, r: Recorder, a: Agent, pick: Opt, opts: Opt[],
       const baseline = kind === 'baseline';
       B.drive = { id: a.id, t0: w.t, side: baseline ? 'baseline' : 'middle', from: me, via: path.via, finish: path.finish, man: man?.id, passedVia: false };
       startDribble(w);
+      {
+        // The move that starts the drive: a hesitation for the best handlers, a crossover otherwise.
+        const hesi = a.def.attrs.handle >= 80;
+        a.act = { anim: hesi ? 'hesi' : 'crossover', until: w.t + 0.34 };
+        w.reasons[a.id].push({ t: w.t, why: { key: hesi ? 'hesitation' : 'crossover', vars: { man: man ? short(w, man.id) : '' } }, task: 'move' });
+      }
       callout(w, a.id, baseline ? { en: 'Baseline drive', fr: 'Pénètre côté ligne de fond' } : { en: 'Drive middle', fr: 'Pénètre au milieu' }, 'off');
       setTask(w, a, { kind: 'drive', to: path.via, gait: 'sprint', face: 'move' }, { key: pick.why.key, vars: { ...pick.why.vars, dir: baseline ? 'baseline' : 'middle', alts } });
       return;
@@ -572,12 +596,19 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
       front = d;
     }
   }
-  if (rr < 1.7) {
-    const dunk = a.def.heightCm > 198 && a.def.attrs.finishing > 78 && (!front || fd > 1.2);
-    callout(w, a.id, dunk ? { en: 'Dunk', fr: 'Dunk' } : { en: 'Layup', fr: 'Lay-up' }, 'off');
-    setTask(w, a, { kind: 'finish', to: me, gait: 'walk', face: 'rim' }, { key: dunk ? 'dunk' : 'layup' });
+  if (rr < 2.3) {
+    // How he finishes depends on who is in the way and what he can do.
+    const athletic = a.def.heightCm >= 198 || a.def.attrs.finishing >= 86;
+    const clear = !front || fd > 1.5;
+    const baselineSide = me.z < RIM.z + 0.9 && Math.abs(me.x) > 0.9;
+    let fin: Finish = 'layup';
+    if (clear && athletic && a.def.attrs.finishing > 74) fin = 'dunk';
+    else if (front && fd < 1.4 && front.def.heightCm > 203 && baselineSide) fin = 'reverse';
+    else if (front && fd < 1.5 && a.def.attrs.handle > 70) fin = 'euro';
+    const names: Record<string, Bi> = { dunk: { en: 'Dunk', fr: 'Dunk' }, reverse: { en: 'Reverse', fr: 'Renversé' }, euro: { en: 'Euro step', fr: 'Euro step' }, layup: { en: 'Layup', fr: 'Lay-up' } };
+    callout(w, a.id, names[fin], 'off');
     B.drive = undefined;
-    startShot(w, r, a.id, false);
+    startShot(w, r, a.id, false, fin);
     return;
   }
   const helpArrived = front && fd < 1.7;
@@ -609,7 +640,7 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
       callout(w, a.id, { en: 'Floater', fr: 'Floater' }, 'off');
       B.drive = undefined;
       setTask(w, a, { kind: 'floater', to: me, gait: 'walk', face: 'rim' }, { key: 'floater', vars: { man: short(w, front!.id) } });
-      startShot(w, r, a.id, true);
+      startShot(w, r, a.id, true, 'floater');
       return;
     }
     if (passes[0] && passes[0].ev > 0.95) {
@@ -619,11 +650,12 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
       return;
     }
     // A move to beat the help: crossover or spin, then keep going.
-    if (a.def.attrs.handle > 72 && w.rand() < 0.35 && rr > 3) {
+    if (a.def.attrs.handle > 70 && w.rand() < 0.55 && rr > 3) {
       const side = dot(sub(posA(w, front!.id), me), perp(toRim)) > 0 ? -1 : 1;
-      const spin = a.def.heightCm > 200 || w.rand() < 0.3;
+      const spin = a.def.heightCm > 200 || w.rand() < 0.45;
       callout(w, a.id, spin ? { en: 'Spin', fr: 'Spin' } : { en: 'Crossover', fr: 'Crossover' }, 'off');
       setTask(w, a, { kind: 'move', to: add(toward(me, RIM, 1.6), perp(toRim), side * 1.3), gait: 'sprint', face: 'move' }, { key: spin ? 'spin' : 'crossover', vars: { man: short(w, front!.id) } });
+      a.act = { anim: spin ? 'spin' : 'crossover', until: w.t + (spin ? 0.55 : 0.4) };
       return;
     }
     if (rr > 4.3 && rr < 6.6 && a.def.attrs.mid > 68) {
