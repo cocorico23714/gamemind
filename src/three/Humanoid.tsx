@@ -22,7 +22,7 @@ import { contacts } from './bodies';
 export const frames: Record<string, PlayerFrame> = {};
 export const ballState = { holder: null as string | null, x: 0, y: 1, z: 6 };
 
-export const SKIN = ['#3b2216', '#55321f', '#6e4128', '#8a5536', '#a86f4b', '#c48c66', '#dcae8a', '#ecc9a9'];
+export const SKIN = ['#4d2e1e', '#633c26', '#6e4128', '#8a5536', '#a86f4b', '#c48c66', '#dcae8a', '#ecc9a9'];
 export const HAIR = ['#0e0907', '#1a120c', '#2a1b11', '#3b2716', '#120d0a', '#4b321b', '#6b4a2b'];
 type HairStyle = 'buzz' | 'afro' | 'fade' | 'locs' | 'bald' | 'waves';
 const STYLES: HairStyle[] = ['buzz', 'afro', 'fade', 'locs', 'bald', 'waves', 'fade', 'buzz'];
@@ -92,13 +92,13 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
     p.bob = Math.abs(Math.sin(cyc)) * 0.045 * amp - 0.02 * runFactor;
     p.sway = Math.sin(cyc) * 0.05 * amp;
     p.twist = -Math.sin(cyc) * 0.16 * amp;
-    p.shLx = s * amp * 1.1;
-    p.shRx = -s * amp * 1.1;
+    p.shLx = s * amp * (1.1 + 0.25 * runFactor);
+    p.shRx = -s * amp * (1.1 + 0.25 * runFactor);
     p.shLz = -0.14;
     p.shRz = 0.14;
     p.elL = -0.55 - 0.9 * runFactor;
     p.elR = -0.55 - 0.9 * runFactor;
-    p.lean = 0.06 + 0.16 * runFactor;
+    p.lean = 0.06 + 0.24 * runFactor;
   };
 
   const stance = (depth: number) => {
@@ -123,6 +123,43 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
     p.wrR = 0.2;
   };
 
+  // Arm shapes, tuned joint by joint in the pose viewer. Inward rotation of the upper arm (shRy < 0,
+  // shLy > 0) is what brings the hands together in front of the body.
+  type Arms = Partial<Pick<Pose, 'shRx' | 'shRy' | 'shRz' | 'elR' | 'wrR' | 'shLx' | 'shLy' | 'shLz' | 'elL' | 'wrL'>>;
+  const HOLD: Arms = { shRx: -0.6, elR: -1.5, shRy: -0.8, shLx: -0.6, elL: -1.5, shLy: 0.8, wrR: 0, wrL: 0 }; // ball at the belt, two hands
+  const CHEST: Arms = { shRx: -1.5, elR: -2.0, shRy: -0.9, shLx: -1.4, elL: -1.9, shLy: 0.9, wrR: 0, wrL: 0 }; // ball under the chin
+  const SET: Arms = { shRx: -1.9, elR: -1.9, shRy: -0.7, shLx: -1.7, elL: -1.8, shLy: 0.9, wrR: -0.3, wrL: 0 }; // set point above the forehead
+  const RELEASE: Arms = { shRx: -2.75, elR: -0.1, shRy: -0.2, shLx: -1.9, elL: -1.5, shLy: 0.7, wrR: 1.2, wrL: 0 }; // arm straight, wrist snapped, guide hand stays
+  const arms = (a: Arms, b: Arms = a, k = 0) => {
+    const e = k * k * (3 - 2 * k);
+    for (const key of Object.keys(a) as (keyof Arms)[]) p[key] = (a[key] ?? 0) + ((b[key] ?? a[key] ?? 0) - (a[key] ?? 0)) * e;
+  };
+  /** The jump shot from the moment the ball is gathered: dip, rise to the set point, release, follow through. */
+  const jumper = (t: number) => {
+    const u = Math.min(1, t / 0.75);
+    if (u < 0.26) {
+      const k = u / 0.26; // dip: knees load while the ball comes up to the chin
+      p.crouch = 0.16 * k;
+      p.kneeL = p.kneeR = 0.2 + 0.8 * k;
+      p.hipLx = p.hipRx = -0.1 - 0.45 * k;
+      p.ankL = p.ankR = -0.38 * k;
+      p.lean = 0.12;
+      arms(HOLD, CHEST, k);
+    } else {
+      const v = (u - 0.26) / 0.74;
+      p.jump = Math.sin(Math.min(1, v * 1.12) * Math.PI) * 0.3;
+      const land = Math.max(0, v - 0.78) / 0.22; // knees give on the landing
+      p.kneeL = p.kneeR = 0.12 + 0.5 * land;
+      p.hipLx = p.hipRx = -0.06 - 0.2 * land;
+      p.ankL = p.ankR = 0.4 * Math.sin(Math.min(1, v * 1.4) * Math.PI); // toes point in the air
+      p.crouch = 0.05 * land;
+      p.lean = -0.03;
+      if (v < 0.3) arms(CHEST, SET, v / 0.3);
+      else if (v < 0.46) arms(SET, RELEASE, (v - 0.3) / 0.16);
+      else arms(RELEASE);
+    }
+  };
+
   switch (f.anim) {
     case 'idle': {
       // athletic ready position, weight shifting
@@ -144,12 +181,7 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
         p.kneeL = p.kneeR = 0.55;
         p.hipLx = p.hipRx = -0.38;
         p.ankL = p.ankR = -0.2;
-        p.shRx = -0.7;
-        p.shLx = -0.75;
-        p.elR = -1.45;
-        p.elL = -1.35;
-        p.shLz = 0.1;
-        p.shRz = -0.05;
+        arms(HOLD);
       }
       break;
     }
@@ -184,7 +216,8 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
       break;
     }
     case 'dribble': {
-      const bounce = Math.sin(clock * Math.PI * 2 * 2.2);
+      // The hand rides the ball: up with it, then pushes it back down.
+      const bounce = 1 - 2 * Math.abs(Math.sin(clock * Math.PI * 2.2));
       if (moving) {
         stride(0.72, 0.75);
         p.lean = 0.26;
@@ -197,68 +230,40 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
       p.shRz = 0.28;
       p.elR = -0.65 + bounce * 0.15;
       p.wrR = 0.35 + bounce * 0.35;
-      p.shLx = -0.95;
-      p.elL = -1.2;
-      p.shLz = -0.25;
+      // Off arm: bent, forearm across the body to shield the ball.
+      p.shLx = -0.7;
+      p.elL = -1.5;
+      p.shLy = 0.9;
+      p.shLz = -0.1;
+      if (moving) p.lean = 0.3;
       break;
     }
-    case 'shoot': {
-      const u = Math.min(1, f.since / 0.75);
-      if (u < 0.28) {
-        const k = u / 0.28; // dip
-        p.crouch = 0.18 * k;
-        p.kneeL = p.kneeR = 0.95 * k;
-        p.hipLx = p.hipRx = -0.55 * k;
-        p.ankL = p.ankR = -0.4 * k;
-        p.shRx = -1.0 - 0.6 * k;
-        p.shLx = -1.0 - 0.5 * k;
-        p.elR = -1.9;
-        p.elL = -1.6;
-        p.lean = 0.12;
-      } else {
-        const v = (u - 0.28) / 0.72; // rise, release, follow through
-        p.jump = Math.sin(Math.min(1, v * 1.15) * Math.PI) * 0.3;
-        p.kneeL = p.kneeR = 0.12 + Math.max(0, v - 0.75) * 1.4;
-        p.hipLx = p.hipRx = -0.06;
-        p.ankL = p.ankR = 0.35 * (1 - v);
-        p.shRx = -2.9;
-        p.shLx = -2.45 + v * 0.4;
-        p.shRz = 0.05;
-        p.shLz = -0.2;
-        p.elR = v < 0.35 ? -1.4 * (1 - v / 0.35) : -0.05;
-        p.elL = -0.7;
-        p.wrR = v > 0.35 ? 1.25 : 0; // the flick
-        p.lean = 0;
-      }
+    case 'shoot':
+      jumper(f.since);
       break;
-    }
     case 'pass': {
+      // Chest pass: step, both arms snap straight from the chest, thumbs down.
       const u = Math.min(1, f.since / 0.3);
-      p.hipLx = -0.5; // step into the pass
+      p.hipLx = -0.5;
       p.hipRx = 0.2;
       p.kneeL = 0.5;
       p.kneeR = 0.25;
       p.crouch = 0.07;
-      p.shLx = -1.35;
-      p.shRx = -1.35;
-      p.shLz = 0.12;
-      p.shRz = -0.12;
-      p.elL = -1.4 * (1 - u) - 0.05;
-      p.elR = -1.4 * (1 - u) - 0.05;
-      p.wrL = p.wrR = -0.6 * u; // thumbs down
       p.lean = 0.22;
+      const OUT: Arms = { shRx: -1.45, elR: -0.08, shRy: -0.25, shLx: -1.45, elL: -0.08, shLy: 0.25, wrR: -0.6, wrL: -0.6 };
+      arms({ ...CHEST, shRx: -1.2, shLx: -1.2 }, OUT, u);
       break;
     }
-    case 'catch':
-      p.shLx = -1.2;
-      p.shRx = -1.2;
-      p.elL = -0.55;
-      p.elR = -0.55;
+    case 'catch': {
+      // Hands out to meet the ball, then it is pulled in to the belt.
+      const k = Math.min(1, f.since / 0.3);
+      arms({ shRx: -1.3, elR: -0.6, shRy: -0.35, shLx: -1.3, elL: -0.6, shLy: 0.35, wrR: 0, wrL: 0 }, HOLD, k);
       p.crouch = 0.09;
       p.kneeL = p.kneeR = 0.48;
       p.hipLx = p.hipRx = -0.3;
       p.ankL = p.ankR = -0.18;
       break;
+    }
     case 'layup':
     case 'reverse':
     case 'floater': {
@@ -274,12 +279,11 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
       p.hipLx = 0.15 * lift;
       p.kneeL = u < 0.22 ? 0.55 : 0.12 + 0.5 * Math.max(0, lift - 0.7);
       p.ankL = 0.3 * lift;
-      p.shRx = -1.3 - 1.65 * Math.min(1, lift * 1.6);
-      p.elR = -1.3 * (1 - Math.min(1, lift * 1.5)) - 0.08;
-      p.wrR = lift > 0.5 ? 0.9 : 0.1;
-      p.shLx = -1.1;
-      p.elL = -1.25;
-      p.shLz = -0.3;
+      // Two hands on the gather, then the ball goes up in one hand; the other arm shields it.
+      const up = Math.min(1, lift * 1.5);
+      const reach: Arms = { shRx: -2.95, elR: -0.12, shRy: -0.15, wrR: 0.9, shLx: -1.2, elL: -1.3, shLy: 0.5, wrL: 0 };
+      if (u < 0.22) arms(HOLD, CHEST, u / 0.22);
+      else arms(CHEST, reach, up);
       if (f.anim === 'reverse') {
         p.twist = 0.75 * lift;
         p.lean = -0.12 * lift;
@@ -302,21 +306,17 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
         p.hipLx = side > 0 ? -0.5 * k : 0.2;
         p.hipRx = side < 0 ? -0.5 * k : 0.2;
         p.kneeL = p.kneeR = 0.6;
-        p.shRx = p.shLx = -1.1;
-        p.elR = p.elL = -1.5;
-        p.shRz = -0.25 * side;
-        p.shLz = -0.25 * side;
+        // The ball is carried in two hands and swung away from the defender on each step.
+        arms(HOLD, CHEST, 0.6);
+        p.shRz = -0.3 * side * k;
+        p.shLz = -0.3 * side * k;
       } else {
         const lift = (u - 0.56) / 0.44;
         p.jump = Math.sin(lift * Math.PI) * 0.38;
         p.hipRx = -0.35 - 0.9 * Math.sin(lift * Math.PI * 0.9);
         p.kneeR = 0.5 + 1.0 * Math.sin(lift * Math.PI * 0.9);
         p.kneeL = 0.12;
-        p.shRx = -1.3 - 1.65 * Math.min(1, lift * 1.6);
-        p.elR = -1.3 * (1 - Math.min(1, lift * 1.5)) - 0.08;
-        p.wrR = lift > 0.5 ? 0.9 : 0.1;
-        p.shLx = -1.1;
-        p.elL = -1.25;
+        arms(CHEST, { shRx: -2.95, elR: -0.12, shRy: -0.15, wrR: 0.9, shLx: -1.2, elL: -1.3, shLy: 0.5, wrL: 0 }, Math.min(1, lift * 1.5));
       }
       break;
     }
@@ -333,16 +333,18 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
         p.hipLx = p.hipRx = -0.6 * k;
         p.ankL = p.ankR = -0.4 * k;
         p.lean = 0.2;
-        p.shRx = p.shLx = -1.2;
-        p.elR = p.elL = -1.6;
+        arms(HOLD, CHEST, k);
       } else {
         const v = (u - gather) / (1 - gather);
         p.jump = Math.sin(Math.min(1, v * 1.05) * Math.PI) * 0.66;
         const slam = Math.max(0, Math.min(1, (v - 0.42) / 0.2));
         p.shRx = -3.25 + 0.95 * slam;
-        p.shLx = f.anim === 'dunk' ? -3.1 + 0.9 * slam : -1.4;
+        // One hand: the ball arm cocks back and throws it down, the other arm stays low for balance.
+        p.shRy = -0.15;
+        p.shLx = -0.9;
+        p.shLy = 0.4;
         p.elR = -0.9 * (1 - slam) - 0.1;
-        p.elL = -0.8;
+        p.elL = -1.0;
         p.wrR = 1.3 * slam;
         p.kneeL = p.kneeR = 0.25 + 0.75 * Math.sin(v * Math.PI);
         p.hipLx = p.hipRx = -0.25 - 0.3 * Math.sin(v * Math.PI);
@@ -362,18 +364,10 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
         p.hipRx = 0.35 * k;
         p.kneeL = 0.35 + 0.3 * k;
         p.kneeR = 0.8;
-        p.shRx = p.shLx = -1.15;
-        p.elR = -1.7;
-        p.elL = -1.5;
+        arms(HOLD, CHEST, 0.5);
       } else {
-        const v = Math.min(1, (u - 0.34) / 0.55);
-        p.jump = Math.sin(Math.min(1, v * 1.15) * Math.PI) * 0.3;
-        p.kneeL = p.kneeR = v < 0.2 ? 0.8 * (1 - v / 0.2) + 0.12 : 0.12;
-        p.shRx = -2.9;
-        p.shLx = -2.4;
-        p.elR = v < 0.4 ? -1.4 * (1 - v / 0.4) : -0.05;
-        p.elL = -0.7;
-        p.wrR = v > 0.4 ? 1.25 : 0;
+        // Landed balanced: the same jumper, starting from the loaded knees.
+        jumper(0.2 + (u - 0.34) * (0.55 / 0.55));
         p.lean = -0.06;
       }
       break;
@@ -564,12 +558,8 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
       p.kneeL = p.kneeR = 0.5;
       p.hipLx = p.hipRx = -0.25;
       p.ankL = p.ankR = -0.2;
-      p.shLx = -0.45;
-      p.shRx = -0.45;
-      p.shLz = 0.5;
-      p.shRz = -0.5;
-      p.elL = -1.75;
-      p.elR = -1.75;
+      // A legal screen: feet wide, arms folded tight against the chest.
+      arms({ shRx: -0.55, elR: -1.95, shRy: -1.15, shLx: -0.5, elL: -1.9, shLy: 1.15, wrR: 0, wrL: 0 });
       p.lean = 0.14;
       break;
     case 'post':

@@ -86,10 +86,31 @@ function printTexture(color: string, trim: string, n: number, name: string, kind
     g.fillRect(0, H * 0.86, W, 14); // waistband
   }
   const t = new THREE.CanvasTexture(cv);
+  t.wrapS = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   printCache.set(key, t);
   return t;
+}
+
+/**
+ * The printed textures wrap around the body, and the wrap line runs down the back. A triangle that
+ * straddles it would squeeze the whole print into a thin strip (a jagged line down the spine), so
+ * those triangles get their own vertices with u pushed past 1, and the texture repeats.
+ */
+const seamFixed = new WeakSet<THREE.BufferGeometry>();
+function fixSeam(mesh: THREE.SkinnedMesh) {
+  const src = mesh.geometry;
+  if (seamFixed.has(src) || !src.attributes.uv) return;
+  const g = src.index ? src.toNonIndexed() : src;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i += 3) {
+    const u = [uv.getX(i), uv.getX(i + 1), uv.getX(i + 2)];
+    if (Math.max(...u) - Math.min(...u) > 0.5) for (let k = 0; k < 3; k++) if (u[k] < 0.5) uv.setX(i + k, u[k] + 1);
+  }
+  uv.needsUpdate = true;
+  seamFixed.add(g);
+  mesh.geometry = g;
 }
 
 export function Athlete({ def, color, trim, isUser, selected, quality, onSelect, onHover, hidden }: Props) {
@@ -103,6 +124,10 @@ export function Athlete({ def, color, trim, isUser, selected, quality, onSelect,
   const high = quality === 'high';
 
   const model = useMemo(() => {
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (m.isSkinnedMesh && ['jersey', 'shorts'].includes((m.material as THREE.Material).name)) fixSeam(m);
+    });
     const root = cloneSkinned(gltf.scene) as THREE.Group;
     const shoeDark = (h >>> 21) % 3 === 0;
     const mats: Record<string, THREE.Material> = {
@@ -188,6 +213,9 @@ export function Athlete({ def, color, trim, isUser, selected, quality, onSelect,
     cyc.current += (f.speed / strideLen) * Math.PI * 2 * dt;
     const hasBall = ballState.holder === def.id;
     const target = poseFor(f, cyc.current, clock, hasBall, seed);
+    // Debug (?debug): a pose set from the console replaces the animation, to tune joint angles.
+    const forced = (window as unknown as { __pose?: Partial<Pose> }).__pose;
+    if (forced) Object.assign(target, forced);
 
     let want: number;
     const moving = f.speed > 0.4 && !Number.isNaN(f.heading);

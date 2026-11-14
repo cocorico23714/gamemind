@@ -89,12 +89,18 @@ function Ball() {
       const f = frames[h];
       const hand = live.hand[h];
       const heading = live.heading[h] ?? 0;
-      if (f?.anim === 'dribble') {
-        const side = { x: Math.cos(heading) * 0.32 + Math.sin(heading) * 0.28, z: -Math.sin(heading) * 0.32 + Math.cos(heading) * 0.28 };
+      const IN_HAND = ['shoot', 'pass', 'layup', 'reverse', 'floater', 'euro', 'dunk', 'alleyoop', 'stepback', 'hook', 'dropstep', 'upunder', 'catch'];
+      if (f?.anim === 'dribble' && hand) {
+        // The ball bounces under the dribbling hand and comes back up into it.
         const ph = Math.abs(Math.sin(state.clock.elapsedTime * Math.PI * 2.2));
-        m.position.set(f.p.x + side.x, 0.13 + ph * 0.82, f.p.z + side.z);
-      } else if (hand && (f?.anim === 'shoot' || f?.anim === 'pass')) {
+        const top = Math.max(0.5, hand.y - 0.14);
+        m.position.set(hand.x, 0.13 + ph * (top - 0.13), hand.z);
+      } else if (hand && f && IN_HAND.includes(f.anim)) {
         m.position.set(hand.x, hand.y + 0.05, hand.z);
+      } else if (f && hand) {
+        // Held in two hands in front of the body: it moves with the hands (and with a jump or a crouch).
+        const fw = { x: Math.sin(heading) * 0.3, z: Math.cos(heading) * 0.3 };
+        m.position.set(f.p.x + fw.x, Math.max(0.6, hand.y - 0.02), f.p.z + fw.z);
       } else if (f) {
         const fw = { x: Math.sin(heading) * 0.3, z: Math.cos(heading) * 0.3 };
         m.position.set(f.p.x + fw.x, 1.12, f.p.z + fw.z);
@@ -216,6 +222,19 @@ function CameraRig({ mode, focus, enabled = true }: { mode: CameraMode; focus: s
   useFrame((_, delta) => {
     if (!controls.current) return;
     const dt = Math.min(delta, 0.05);
+    // Debug (?debug): a fixed close-up camera set from the console, for reviewing animation frames.
+    const dbg = (window as unknown as { __cam?: { pos: [number, number, number]; look: [number, number, number]; fov?: number } }).__cam;
+    if (dbg) {
+      const cam = camera as THREE.PerspectiveCamera;
+      cam.position.set(...dbg.pos);
+      controls.current.target.set(...dbg.look);
+      if (dbg.fov && cam.fov !== dbg.fov) {
+        cam.fov = dbg.fov;
+        cam.updateProjectionMatrix();
+      }
+      controls.current.update();
+      return;
+    }
     if (locked) {
       const e = live.eye[focus];
       if (!e) return;
@@ -530,6 +549,8 @@ export function Stage(props: StageProps) {
       <Suspense fallback={null}>
         <hemisphereLight args={['#dfe8ff', '#2a1d12', 0.55]} />
         <ambientLight intensity={0.25} />
+        {/* Fill from the baseline side, so faces and jerseys are readable from every camera. */}
+        <directionalLight position={[5, 8, -14]} intensity={1.5} color="#e6ecff" />
         <directionalLight
           position={[-6, 16, 10]}
           intensity={1.35}
