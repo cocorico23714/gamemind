@@ -55,10 +55,11 @@ export function makeProb(w: World, a: Agent, at: { x: number; z: number }, space
   else p = 0.17 + A.three * 0.0027 + (Math.abs(at.x) > 6.3 && at.z < 3 ? 0.025 : 0);
   if (k === 'three' && distToRim(at) > 8.2) p -= (distToRim(at) - 8.2) * 0.06;
   // A hand in the face matters.
-  const c = space < 0.8 ? 0.7 : space < 1.4 ? 0.86 : space < 2.3 ? 0.96 : 1.05;
+  // A hand in the face matters, and a body at the rim matters more.
+  const c = k === 'rim' ? (space < 0.8 ? 0.6 : space < 1.4 ? 0.78 : space < 2.3 ? 0.94 : 1.05) : space < 0.8 ? 0.7 : space < 1.4 ? 0.86 : space < 2.3 ? 0.96 : 1.05;
   p *= c;
   if (pullup && k !== 'rim') p *= 0.92;
-  if (protector > 0 && (k === 'rim' || k === 'floater')) p *= 1 - protector * 0.3;
+  if (protector > 0 && (k === 'rim' || k === 'floater')) p *= 1 - protector * 0.36;
   // Size: a big finishing over a small defender (or a guard challenging a big at the rim).
   if (closest && (k === 'rim' || k === 'floater') && space < 2.0) {
     const diff = a.def.heightCm - w.byId[closest].def.heightCm;
@@ -117,6 +118,24 @@ export function passRisk(w: World, from: string, to: string, kind: keyof typeof 
   }
   const length = dist(a, b);
   if (length > 9) risk += (length - 9) * 0.03;
+  // Passing out of a trap: two defenders on the ball make every pass harder.
+  let onBall = 0;
+  for (const d of w.agents) if (d.side !== w.offense && dist(posA(w, d.id), a) < 2.2) onBall++;
+  if (onBall >= 2) {
+    risk += 0.05;
+    // Nobody in the lane: the nearest interceptor still gets a hand on a rushed pass.
+    if (!thief) {
+      let bd = 3;
+      for (const d of w.agents) {
+        if (d.side === w.offense) continue;
+        const { d: off, u } = segDist(posA(w, d.id), a, b);
+        if (u > 0.25 && off < bd) {
+          bd = off;
+          thief = d.id;
+        }
+      }
+    }
+  }
   return { risk: clamp(risk), thief };
 }
 
@@ -218,6 +237,17 @@ export function startShot(w: World, r: Recorder, id: string, pullup: boolean, fi
 
 /* ---------------- possession changes ---------------- */
 
+/** A defender takes the ball off the dribbler: turnover. */
+export function strip(w: World, r: Recorder, thief: string, text: Bi) {
+  callout(w, thief, { en: 'Strip!', fr: 'Volé !' }, 'def');
+  say(w, text, 'def');
+  w.ball = { mode: 'held', holder: thief, dribbling: true, since: w.t };
+  ballSeg(r, { t0: w.t - r.t0, t1: w.t - r.t0 + 60, type: 'hold', holder: thief });
+  w.byId[thief].act = { anim: 'catch', until: w.t + 0.3 };
+  w.result = { kind: 'turnover', by: w.offense, pts: 0 };
+  changePossession(w, other(w.offense), 'steal');
+}
+
 export function changePossession(w: World, to: Side, how: 'rebound' | 'steal' | 'made' | 'violation') {
   w.offense = to;
   w.attack = to === 'A' ? 'near' : 'far';
@@ -243,7 +273,7 @@ export function stepBall(w: World, r: Recorder) {
     w.byId[catcher].act = { anim: 'catch', until: w.t + 0.3 };
     ballSeg(r, { t0: rt(w.t), t1: rt(w.t) + 60, type: 'hold', holder: catcher });
     // A lob caught at the rim with nobody on top of him: finish it in the air.
-    if (!b.steal && b.kind === 'lob' && distToRim(posA(w, catcher)) < 2.4 && spaceAt(w, catcher).space > 0.7 && (w.byId[catcher].def.heightCm >= 198 || w.byId[catcher].def.attrs.finishing >= 84)) {
+    if (!b.steal && b.kind === 'lob' && dist(b.a, b.b) < 10 && distToRim(posA(w, catcher)) < 2.4 && spaceAt(w, catcher).space > 0.7 && (w.byId[catcher].def.heightCm >= 198 || w.byId[catcher].def.attrs.finishing >= 84)) {
       callout(w, catcher, { en: 'Alley-oop!', fr: 'Alley-oop !' }, 'off');
       startShot(w, r, catcher, false, 'alleyoop');
       return;

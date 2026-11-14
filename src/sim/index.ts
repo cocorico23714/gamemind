@@ -29,7 +29,7 @@ import {
   type World,
 } from './core';
 import { copyMemory, remember, thinkDefense } from './defense';
-import { changePossession, stepBall } from './game';
+import { changePossession, stepBall, strip } from './game';
 import { FORMATIONS, drivePlacement, thinkOffense } from './offense';
 
 export type { SimConfig, Side } from './core';
@@ -114,6 +114,17 @@ export class Simulation {
       remember(w);
       thinkOffense(w, r);
       thinkDefense(w);
+      {
+        // A trap that poked the ball away.
+        const db = w.board[w.offense === 'A' ? 'B' : 'A'] as { pressSteal?: string };
+        if (db.pressSteal && w.ball.mode === 'held') {
+          const thief = db.pressSteal;
+          db.pressSteal = undefined;
+          const victim = w.byId[w.ball.holder].def.name.split(' ').slice(-1)[0];
+          const who = w.byId[thief].def.name.split(' ').slice(-1)[0];
+          strip(w, r, thief, { en: `${who} pokes the ball away from ${victim} in the trap.`, fr: `${who} arrache le ballon à ${victim} dans la prise à deux.` });
+        }
+      }
       moveAgents(w);
       w.t += DT;
       stepBall(w, r);

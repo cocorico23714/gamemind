@@ -131,6 +131,7 @@ const RECIPES = {
   diamondOne: R('motion', 'auto', 'zoneDiamond1', 'set', 'Four blue defenders form a diamond: one up top, two on the sides, one under the basket. The fifth chases red #11.', 'Quatre défenseurs bleus forment un losange : un en haut, deux sur les côtés, un sous le panier. Le cinquième colle le n° 11 rouge.', ['junk-deny']),
   triTwo: R('motion', 'auto', 'zoneTri2', 'set', 'Three blue defenders form a triangle in the lane. The two others each chase one of Red’s two best shooters.', 'Trois défenseurs bleus forment un triangle dans la raquette. Les deux autres collent chacun l’un des deux meilleurs tireurs rouges.', ['junk-deny']),
   press221: R('5out', 'auto', 'press221', 'madeBasket', 'After a basket, Blue lines up 2-2-1 from three-quarter court: two in front steer the ball, two wait near half court to trap, one protects the rim.', 'Après un panier, les Bleus se placent en 2-2-1 aux trois quarts du terrain : deux devant orientent le ballon, deux attendent près du milieu pour piéger, un protège le cercle.', ['zp-steer', 'zp-trap']),
+  pressBreak: R('5out', 'auto', 'press221', 'madeBasket', 'Red is trapped in the backcourt. Watch the outlets: one flashes to the middle, one runs up the sideline, one stays behind the ball. The pass out of the trap beats two defenders at once.', 'Les Rouges sont pris à deux dans leur moitié. Regardez les sorties : un joueur se montre au milieu, un autre monte le long de la ligne, un autre reste derrière le ballon. La passe hors de la prise à deux élimine deux défenseurs d’un coup.', ['pb-pickup', 'pb-pass', 'pb-middle']),
   press1211: R('5out', 'auto', 'press1211', 'madeBasket', 'After a basket, Blue presses in a diamond: one on the ball, two wings, one interceptor at half court, one safety. The first trap comes right after the inbound.', 'Après un panier, les Bleus pressent en losange : un sur le ballon, deux ailiers, un intercepteur au milieu, un dernier défenseur. La première prise à deux arrive dès la remise en jeu.', ['zp-trap', 'zp-intercept']),
 } satisfies Record<string, Demo>;
 
@@ -170,7 +171,7 @@ const MAP: Record<string, Key> = {
   trailer: 'lanes', 'primary-break': 'steal', 'three-lane-break': 'lanes', 'early-offense': 'drag', 'cross-matching': 'getBack', 'stop-the-ball': 'getBack', 'empty-side-pick-and-roll': 'pnrEmpty',
   // defensive systems
   'man-to-man-defense': 'fiveOut', 'switching-defense': 'staggerSwitch', '2-3-zone': 'zone23', '3-2-zone': 'zone32', '1-2-2-zone': 'zone122', '1-3-1-zone': 'zone131', 'full-court-press': 'press',
-  'half-court-press': 'halfPress', 'press-break-systems': 'press', 'denial-defense': 'deny', 'press-break-inbound': 'press',
+  'half-court-press': 'halfPress', 'press-break-systems': 'pressBreak', 'denial-defense': 'deny', 'press-break-inbound': 'press',
   // advanced tactics
   mismatches: 'pnrSwitch', 'advantage-creation': 'topDrive', 'numerical-advantages': 'steal', 'low-man-responsibilities': 'baselineDrive', 'nail-help': 'topDrive', 'x-out-rotations': 'cornerDrive',
   'ice-coverage': 'pnrIce', 'short-rolls': 'pnrBlitz', 'pocket-passes': 'pnrHedge', 'skip-passes': 'pnrTag', 'weak-side-positioning': 'pnrSide', 'advanced-pick-and-roll-coverage': 'pnrHedge',

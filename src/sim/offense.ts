@@ -34,7 +34,7 @@ import {
   type Why,
   type World,
 } from './core';
-import { type Finish, PASS_SPEED, makeProb, nameOf, passRisk, pickUp, shotKind, shotPts, spaceAt, startDribble, startPass, startShot } from './game';
+import { type Finish, PASS_SPEED, strip, makeProb, nameOf, passRisk, pickUp, shotKind, shotPts, spaceAt, startDribble, startPass, startShot } from './game';
 import { directOffense, playOf, spacingHint, startPlay } from '@/brain/play';
 import { decide, exploreOf, toChoices, waiting, type RawOpt } from '@/brain/decide';
 
@@ -72,13 +72,15 @@ export const FORMATIONS: Record<OffSystem, { name: Bi; slots: Slots; prefer: Rec
 };
 
 interface OffBoard {
+  /** Trapped by a zone press: when the handler picked the ball up. */
+  pbHold?: number;
   slots?: Record<string, string>;
   act?: ActionState;
   actionsRun?: number;
   setAt?: number;
   transition?: boolean;
   started?: number;
-  drive?: { id: string; t0: number; side: 'baseline' | 'middle'; from: Vec2; via?: Vec2; finish?: Vec2; man?: string; passedVia?: boolean };
+  drive?: { id: string; t0: number; side: 'baseline' | 'middle'; from: Vec2; via?: Vec2; finish?: Vec2; man?: string; passedVia?: boolean; stripRolled?: boolean };
   lastPassT?: number;
   lastPasser?: string;
   shotBy?: string;
@@ -625,7 +627,7 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
   if (rr < 2.3) {
     // How he finishes depends on who is in the way and what he can do.
     const athletic = a.def.heightCm >= 198 || a.def.attrs.finishing >= 86;
-    const clear = !front || fd > 1.5;
+    const clear = !front || fd > 2.0;
     const baselineSide = me.z < RIM.z + 0.9 && Math.abs(me.x) > 0.9;
     let fin: Finish = 'layup';
     if (clear && athletic && a.def.attrs.finishing > 74) fin = 'dunk';
@@ -638,6 +640,16 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
     return;
   }
   const helpArrived = front && fd < 1.7;
+  // Driving into a set helper is where the ball gets stripped: once per drive, worse for weak handlers.
+  if (helpArrived && fd < 1.25 && !dr.stripRolled) {
+    dr.stripRolled = true;
+    const pStrip = clamp(0.015 + (1 - a.def.attrs.handle / 100) * 0.14 + (front!.def.attrs.perimeterD / 100) * 0.03 * brain(w, front!).contest, 0.02, 0.16);
+    if (w.rand() < pStrip) {
+      B.drive = undefined;
+      strip(w, r, front!.id, { en: `${nameOf(w, front!.id)} strips ${nameOf(w, a.id)} on the drive.`, fr: `${nameOf(w, front!.id)} vole le ballon à ${nameOf(w, a.id)} sur la pénétration.` });
+      return;
+    }
+  }
   // Explore mode (and the model's replay): help arriving is a read.
   const E = exploreOf(w);
   if (helpArrived && E && (E.on || E.perfect)) {
@@ -1107,6 +1119,8 @@ function advance(w: World, r: Recorder, offs: Agent[], H: string | null) {
       startPass(w, r, H, pg.id, 'chest');
       ha.nextThink = w.t + 0.5;
     } else go(w, ha, hp, 'ball', { key: 'outlet-look', vars: { to: short(w, pg.id) } }, 'walk');
+  } else if (pressBreak(w, r, offs, H)) {
+    return;
   } else {
     // Push it up the floor.
     const ha = w.byId[H];
@@ -1151,6 +1165,11 @@ function advance(w: World, r: Recorder, offs: Agent[], H: string | null) {
     }
   }
   // Lanes: wings wide to the corners, the big runs the rim, the trailer to the top.
+  // Against a zone press in the backcourt the press-break spots replace the lanes.
+  {
+    const sys = w.cfg.teams[w.offense === 'A' ? 'B' : 'A'].defense;
+    if ((sys === 'press221' || sys === 'press1211') && (hp.z >= 13.4 || B.pbHold !== undefined) && !(H !== pg.id && hp.z > 18 && w.t - (B.started ?? w.t) < 2.6)) return;
+  }
   const others = offs.filter((o) => o.id !== H && !(H !== pg.id && o.id === pg.id && hp.z > 18));
   const bigsList = others.filter((o) => o.def.pos === 'C' || o.def.pos === 'PF').sort((a, b) => posA(w, a.id).z - posA(w, b.id).z);
   const rimRunner = bigsList[0];
@@ -1163,6 +1182,62 @@ function advance(w: World, r: Recorder, offs: Agent[], H: string | null) {
   });
   if (rimRunner) go(w, rimRunner, posA(w, rimRunner.id).z > 5 ? S(0.4, 1.6) : S(-rebSide * 2.6, 1.4), 'ball', { key: 'rim-run' }, 'sprint');
   if (trailer) go(w, trailer, S(rebSide * 2.6, 9.2), 'ball', { key: 'trail' }, 'run');
+}
+
+/* ---------------- breaking a zone press ---------------- */
+
+/** Caught by two defenders in the backcourt: pick the ball up, find the outlet (middle, sideline, reverse, deep). */
+function pressBreak(w: World, r: Recorder, offs: Agent[], H: string): boolean {
+  const B = ob(w);
+  const sys = w.cfg.teams[w.offense === 'A' ? 'B' : 'A'].defense;
+  const hp = posA(w, H);
+  if (sys !== 'press221' && sys !== 'press1211') return false;
+  // Once he has picked the ball up he cannot dribble again: the hold only ends with a pass.
+  if (hp.z < 13.4 && B.pbHold === undefined) return false;
+  const ha = w.byId[H];
+  const bs = Math.sign(hp.x) || 1;
+  // Outlets: one in the middle, one up the sideline, one behind the ball, two deep.
+  const others = offs.filter((o) => o.id !== H);
+  const bigs = others.filter((o) => o.def.pos === 'C' || o.def.pos === 'PF').sort((a, b) => posA(w, b.id).z - posA(w, a.id).z);
+  const smalls = others.filter((o) => !bigs.includes(o));
+  const mid = S(-bs * 0.6, Math.max(11.5, hp.z - 4.6));
+  smalls.sort((a, b) => dist(posA(w, a.id), mid) - dist(posA(w, b.id), mid));
+  const spots: [Agent | undefined, Vec2, string][] = [
+    [smalls[0], mid, 'pb-middle'],
+    [smalls[1], S(bs * 6.3, Math.max(9, hp.z - 7.5)), 'pb-sideline'],
+    [bigs[0], S(-bs * 3.6, Math.min(26.6, hp.z + 1.4)), 'pb-reverse'],
+    [bigs[1], S(-bs * 5.2, Math.min(12, hp.z - 9)), 'pb-deep'],
+    [smalls[2], S(bs * 6.4, 8), 'pb-deep'],
+  ];
+  for (const [o, to, key] of spots) if (o) go(w, o, to, 'ball', { key, vars: { man: short(w, H) } }, dist(posA(w, o.id), to) > 2.5 ? 'sprint' : 'run');
+  const near = w.agents.filter((d) => d.side !== w.offense && dist(posA(w, d.id), hp) < 2.2).length;
+  if (near < 2 && B.pbHold === undefined) return false;
+  if (B.pbHold === undefined) {
+    B.pbHold = w.t;
+    ha.nextThink = w.t + 0.45 + w.rand() * 0.35;
+    callout(w, H, { en: 'Help!', fr: 'Aide !' }, 'off');
+  }
+  if (w.ball.mode === 'held') w.ball.dribbling = false;
+  go(w, ha, hp, 'ball', { key: 'pb-pickup' }, 'walk');
+  if (w.t < ha.nextThink) return true;
+  ha.nextThink = w.t + 0.2;
+  let best: { o: Agent; v: number; risk: number; kind: 'chest' | 'lob' } | null = null;
+  for (const o of others) {
+    const op = posA(w, o.id);
+    const far = dist(op, hp) > 9;
+    if (dist(op, hp) > 15 && w.t - B.pbHold < 2.2) continue;
+    const kind = far ? 'lob' : 'chest';
+    const { risk } = passRisk(w, H, o.id, kind);
+    const open = Math.min(3, ...w.agents.filter((d) => d.side !== w.offense).map((d) => dist(posA(w, d.id), op)));
+    const v = Math.min(8, hp.z - op.z) * 0.02 + open * 0.06 - risk * 1.3 - (far ? 0.3 : 0) + (w.rand() - 0.5) * (0.3 - ha.def.attrs.iq / 100 * 0.25);
+    if (!best || v > best.v) best = { o, v, risk, kind };
+  }
+  const held = w.t - B.pbHold;
+  if (!best || (best.risk > 0.28 && held < 2.2)) return true;
+  setTask(w, ha, { kind: 'outlet', to: hp, gait: 'walk', face: posA(w, best.o.id) }, { key: 'pb-pass', vars: { to: short(w, best.o.id) } });
+  startPass(w, r, H, best.o.id, best.kind);
+  B.pbHold = undefined;
+  return true;
 }
 
 /* ---------------- inbound after a make ---------------- */

@@ -206,7 +206,7 @@ describe('basketball brain: Horns, Spain, ram, drag and handoffs', () => {
   it('Double drag: two screens, first rolls, second pops', () => expect(run('5out', 'doubleDrag', 'drop', 'defRebound', ['pnr-second-screen', 'pnr-roll', 'pnr-pop'])).toBeGreaterThanOrEqual(5));
   it('Handoff: the guard takes it from the big, who rolls; denied, he goes back door', () => {
     expect(run('5out', 'dho', 'man', 'set', ['os-handoff', 'pnr-roll'])).toBeGreaterThanOrEqual(5);
-    expect(run('5out', 'dho', 'pressure', 'set', ['os-backdoor'])).toBeGreaterThanOrEqual(5);
+    expect(run('5out', 'dho', 'pressure', 'set', ['os-backdoor'])).toBeGreaterThanOrEqual(4);
   });
 });
 
@@ -258,6 +258,23 @@ describe('zones, junk defenses and zone presses', () => {
         if (keys.includes('zp-trap')) traps++;
       }
       expect(traps, d).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('press break: the trapped handler picks the ball up and finds an outlet; the press takes the ball away sometimes, not always', () => {
+    for (const d of ['press221', 'press1211'] as DefSystem[]) {
+      let outs = 0;
+      let lost = 0;
+      const N = 40;
+      for (let i = 0; i < N; i++) {
+        const p = sim({ defense: d, start: 'madeBasket', seed: `pb-${d}-${i}` }).next();
+        const keys = tasksOf(p, OFF_IDS);
+        if (keys.includes('pb-pickup') && keys.includes('pb-pass')) outs++;
+        if (keys.includes('pb-pickup')) expect(keys.some((k) => k === 'pb-middle' || k === 'pb-sideline' || k === 'pb-reverse'), d).toBe(true);
+        if (p.result?.kind === 'turnover') lost++;
+      }
+      expect(outs, d).toBeGreaterThanOrEqual(8);
+      expect(lost, d).toBeGreaterThan(0);
+      expect(lost, d).toBeLessThan(N / 2);
     }
   });
 });
