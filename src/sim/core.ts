@@ -62,7 +62,7 @@ export type OffAction =
   | 'wingDrive'
   | 'topDrive'
   | 'baselineDrive';
-export type StartKind = 'set' | 'defRebound' | 'madeBasket' | 'steal';
+export type StartKind = 'set' | 'defRebound' | 'madeBasket' | 'steal' | 'break2on1' | 'break3on2';
 
 export interface TeamConfig {
   players: PlayerDef[];

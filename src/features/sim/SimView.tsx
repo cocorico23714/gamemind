@@ -48,6 +48,8 @@ const START_NAMES: Record<StartKind, { en: string; fr: string }> = {
   defRebound: { en: 'After a defensive rebound', fr: 'Après un rebond défensif' },
   madeBasket: { en: 'After a made basket (inbound)', fr: 'Après un panier (remise en jeu)' },
   steal: { en: 'After a steal', fr: 'Après une interception' },
+  break2on1: { en: 'Fast break: 2 against 1', fr: 'Contre-attaque : 2 contre 1' },
+  break3on2: { en: 'Fast break: 3 against 2', fr: 'Contre-attaque : 3 contre 2' },
 };
 const OFF_ACTIONS: OffAction[] = ['auto', 'highPnR', 'sidePnR', 'emptyPnR', 'pop', 'slip', 'spain', 'hornsTwist', 'hornsFlare', 'ram', 'drag', 'doubleDrag', 'dho', 'pindown', 'stagger', 'flare', 'backscreen', 'ucla', 'zipper', 'iverson', 'floppy', 'elevator', 'hammer', 'chicago', 'iso', 'post', 'postSplit', 'duckIn', 'giveGo', 'cornerDrive', 'wingDrive', 'topDrive', 'baselineDrive'];
 

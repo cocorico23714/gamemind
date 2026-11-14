@@ -9,6 +9,7 @@
  * hedge, blitz, ICE, the zones, half-court pressure, full-court press) changes
  * where those spots are and who does what.
  */
+import { retreatJobs } from '@/brain/transition';
 import { helpSpots, planHelp, planKick, type HelpPlan } from '@/brain/rotations';
 import { directDefense, playOf } from '@/brain/play';
 import { clamp, dist, distToRim } from '@/engine/court';
@@ -195,7 +196,9 @@ export function thinkDefense(w: World) {
   // Transition: retreat, protect the rim, stop the ball, match up.
   const offPhase = w.phase;
   if (B.retreat) {
-    const settled = offPhase === 'set' || offPhase === 'action' || offPhase === 'attack' || w.t - (B.started ?? w.t) > 7;
+    // A break being played with numbers is still transition: the defense is not set until three are back.
+    const backN = defs.filter((d) => posA(w, d.id).z < ball.z + 0.3).length;
+    const settled = offPhase === 'set' || offPhase === 'action' || (offPhase === 'attack' && backN >= 3) || w.t - (B.started ?? w.t) > 7;
     if (settled && ball.z < 12) {
       B.retreat = false;
       // Back to the planned matchups unless the cross-match is much closer.
@@ -209,7 +212,20 @@ export function thinkDefense(w: World) {
         B.man = nearestMatch(w, defs, offs, B.man);
         B.matchedAt = w.t;
       }
-      for (const d of defs) transitionD(w, d, B);
+      if (w.ball.mode === 'shot' || w.ball.mode === 'loose') {
+        reboundD(w, defs, offs);
+        return;
+      }
+      // Outnumbered at the rim: one alone delays, two play a tandem.
+      const jobs = retreatJobs(w, H, ball, w.ball.mode === 'pass' && !w.ball.steal ? w.ball.b : null);
+      const outnumbered = Object.keys(jobs).length > 0;
+      for (const d of defs) {
+        const j = jobs[d.id];
+        if (j) {
+          const who = w.ball.mode === 'pass' ? w.ball.to : H;
+          go(w, d, j.to, 'ball', { key: j.key, vars: { man: who ? short(w, who) : '' } }, j.sprint ? 'sprint' : 'slide', j.key === 'tr-first-pass' || j.key === 'tr-tandem-top' ? 'contest' : undefined);
+        } else transitionD(w, d, B, outnumbered);
+      }
       return;
     }
   }
@@ -820,7 +836,7 @@ function zonePress(w: World, B: DefBoard, defs: Agent[], H: string | null, ball:
 
 /* ---------------- transition defense ---------------- */
 
-function transitionD(w: World, d: Agent, B: DefBoard) {
+function transitionD(w: World, d: Agent, B: DefBoard, chasing = false) {
   const ball = ballA(w);
   const H = holder(w);
   const me = posA(w, d.id);
@@ -829,12 +845,12 @@ function transitionD(w: World, d: Agent, B: DefBoard) {
   // First one back protects the rim.
   const deepest = [...defs].sort((a, b) => posA(w, a.id).z - posA(w, b.id).z)[0];
   const stopper = H ? [...defs].sort((a, b) => dist(posA(w, a.id), posA(w, H)) - dist(posA(w, b.id), posA(w, H)))[0] : null;
-  if (H && stopper?.id === d.id && dist(me, posA(w, H)) < 6) {
+  if (!chasing && H && stopper?.id === d.id && dist(me, posA(w, H)) < 6) {
     const hp = posA(w, H);
     const spot = toward(hp, RIM, 1.6);
     return go(w, d, spot, 'ball', { key: 'stop-ball', vars: { man: short(w, H) } }, 'run');
   }
-  if (deepest.id === d.id && ball.z > 5) {
+  if (!chasing && deepest.id === d.id && ball.z > 5) {
     return go(w, d, { x: ball.x * 0.15, z: 2.4 }, 'ball', { key: 'protect-rim' }, 'sprint');
   }
   const man = B.man[d.id];

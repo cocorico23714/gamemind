@@ -87,9 +87,9 @@ describe('5-on-5 simulator', () => {
 
   it('a Hall-of-Fame team beats a rookie team over many possessions', () => {
     let margin = 0;
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 20; k++) {
       const s = sim({ level: 'hof', levelB: 'rookie', seed: `lv-${k}` });
-      for (let i = 0; i < 12; i++) s.next();
+      for (let i = 0; i < 16; i++) s.next();
       margin += s.w.score.A - s.w.score.B;
     }
     expect(margin).toBeGreaterThan(0);
@@ -313,5 +313,48 @@ describe('basketball brain: help and rotations', () => {
         expect(man[p.sink!]).not.toBe(p.helperMan);
       }
     }
+  });
+});
+
+describe('basketball brain: transition', () => {
+  const runs = (start: StartKind, n: number) => Array.from({ length: n }, (_, i) => sim({ start, seed: `tb-${start}-${i}` }).next());
+  const keys = (p: ReturnType<Simulation['next']>) => tasksOf(p, [...OFF_IDS, ...DEF_IDS]);
+  it('after a rebound the five corridors are filled: two wide, a rim run, a trailer', () => {
+    for (const p of runs('defRebound', 5)) {
+      const k = keys(p);
+      expect(k).toContain('lane');
+      expect(k).toContain('rim-run');
+      expect(k).toContain('trail');
+      expect(auditClip(p.clip).overlaps.length).toBe(0);
+    }
+  });
+  it('two against one: the count is called, the lone defender delays, the ball is dished and it usually scores', () => {
+    const ps = runs('break2on1', 20);
+    for (const p of ps) expect(p.clip.log.some((l) => l.text.en.includes('2 against 1'))).toBe(true);
+    expect(ps.filter((p) => keys(p).includes('tr-lone')).length).toBe(20);
+    expect(ps.filter((p) => keys(p).includes('tr-advantage-pass')).length).toBeGreaterThanOrEqual(12);
+    expect(ps.filter((p) => p.result?.kind === 'made').length).toBeGreaterThanOrEqual(13);
+  });
+  it('three against two: the defense plays a tandem and the wings cut to the rim', () => {
+    const ps = runs('break3on2', 12);
+    for (const p of ps) {
+      expect(p.clip.log.some((l) => l.text.en.includes('3 against 2'))).toBe(true);
+      expect(keys(p)).toContain('tr-tandem-top');
+      expect(keys(p)).toContain('tr-tandem-low');
+      expect(auditClip(p.clip).overlaps.length).toBe(0);
+    }
+    expect(ps.filter((p) => keys(p).includes('tr-wide-cut')).length).toBeGreaterThanOrEqual(9);
+  });
+  it('in explore mode the break is a read: the count is in the question', () => {
+    const s = sim({ start: 'break3on2', seed: 'tb-ex' });
+    s.setExplore(true);
+    s.begin();
+    const first = s.advance();
+    expect(first.decision).toBeDefined();
+    expect(first.decision!.read.en).toContain('3 against 2');
+    expect(first.decision!.options.some((o) => o.kind === 'pass')).toBe(true);
+  });
+  it('no numbers, no break: a set defense is not attacked as a fast break', () => {
+    for (const p of runs('defRebound', 6)) expect(p.clip.log.some((l) => l.text.en.startsWith('Fast break'))).toBe(false);
   });
 });

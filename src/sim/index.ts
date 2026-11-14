@@ -287,6 +287,46 @@ function place(w: World) {
       changePossession(w, A, 'steal');
       break;
     }
+    case 'break2on1':
+    case 'break3on2': {
+      // A just stole it at midcourt and runs with numbers: the count is set, the rest chase.
+      setOffense(B);
+      putOffense(B);
+      putDefense(A, B);
+      const three = cfg.start === 'break3on2';
+      const by = (side: Side, pos: string) => w.agents.find((a) => a.side === side && a.def.pos === pos)!;
+      const runner = by(A, three ? 'PG' : 'SG');
+      changePossession(w, A, 'steal');
+      const put = (a: (typeof w.agents)[number], x: number, z: number) => {
+        a.p = toW(w, { x, z });
+        a.vel = { x: 0, z: 0 };
+      };
+      if (three) {
+        put(runner, 0.5, 15.5);
+        put(by(A, 'SG'), 6.2, 14.6);
+        put(by(A, 'SF'), -6.2, 14.9);
+        put(by(A, 'PF'), -2.2, 20.5);
+        put(by(A, 'C'), 2.6, 22.5);
+        put(by(B, 'PG'), 0.3, 9.6);
+        put(by(B, 'SF'), -0.2, 4.6);
+        put(by(B, 'SG'), 3.4, 18.6);
+        put(by(B, 'PF'), -3.2, 21.2);
+        put(by(B, 'C'), 1.2, 23.4);
+      } else {
+        put(runner, 1.6, 15.2);
+        put(by(A, 'PG'), -4.8, 14.6);
+        put(by(A, 'SF'), 5.6, 20.2);
+        put(by(A, 'PF'), -2.4, 21.6);
+        put(by(A, 'C'), 1.8, 23.2);
+        put(by(B, 'PG'), 0.2, 8.2);
+        put(by(B, 'SG'), 3.0, 18.4);
+        put(by(B, 'SF'), -3.4, 19.4);
+        put(by(B, 'PF'), -1.2, 22.0);
+        put(by(B, 'C'), 2.4, 24.0);
+      }
+      w.ball = { mode: 'held', holder: runner.id, dribbling: true, since: 0 };
+      break;
+    }
     case 'madeBasket': {
       // B just scored at its basket; A takes it out.
       setOffense(B);

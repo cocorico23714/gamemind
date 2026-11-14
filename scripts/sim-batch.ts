@@ -3,7 +3,7 @@ import { TEAM_A, TEAM_B } from '@/sim/rosters';
 import { auditClip } from '@/engine/motioncheck';
 const DEF = ['man', 'switch', 'drop', 'hedge', 'blitz', 'ice', 'zone23', 'zone32', 'zone131', 'zone122', 'pressure', 'press'];
 const ACT = ['auto', 'highPnR', 'sidePnR', 'pop', 'slip', 'spain', 'dho', 'pindown', 'stagger', 'flare', 'backscreen', 'iso', 'post', 'giveGo', 'cornerDrive', 'wingDrive', 'topDrive', 'baselineDrive'];
-const START = ['set', 'defRebound', 'madeBasket', 'steal'];
+const START = ['set', 'defRebound', 'madeBasket', 'steal', 'break2on1', 'break3on2'];
 let n = 0, overl = 0, slow = 0, long = 0, errors = 0, shots = 0, made = 0, tov = 0, viol = 0, maxV = 0, jerk = 0, dur = 0;
 const res: Record<string, number> = {};
 const bad: string[] = [];

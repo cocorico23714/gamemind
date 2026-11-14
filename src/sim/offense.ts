@@ -8,6 +8,7 @@
  * to the ball: drift, lift, fill, dunker, relocate, backdoor and basket cuts, crash
  * the glass or get back.
  */
+import { corridorSpot, corridors, countBreak, type Break, type Corridor } from '@/brain/transition';
 import { clamp, dist, distToRim, isThree } from '@/engine/court';
 import type { Bi, Vec2 } from '@/engine/types';
 import {
@@ -72,6 +73,12 @@ export const FORMATIONS: Record<OffSystem, { name: Bi; slots: Slots; prefer: Rec
 };
 
 interface OffBoard {
+  /** The break: who runs which corridor, the count announced, and until when the runners keep running. */
+  lanes?: Record<string, Corridor>;
+  lanesFor?: string;
+  breakSaid?: string;
+  breakBr?: Break;
+  breakUntil?: number;
   /** Trapped by a zone press: when the handler picked the ball up. */
   pbHold?: number;
   slots?: Record<string, string>;
@@ -356,6 +363,16 @@ export function thinkOffense(w: World, r: Recorder) {
     if (!playOf(w) && w.phase === 'action') w.phase = 'attack';
   }
 
+  // The break is on: the runners finish their corridors instead of spacing out.
+  if (B.breakUntil && B.lanes && B.breakBr && H && w.phase === 'attack' && w.t < B.breakUntil) {
+    for (const [id, c] of Object.entries(B.lanes)) {
+      if (id === H || (w.ball.mode === 'pass' && w.ball.to === id) || !w.byId[id] || w.byId[id].side !== w.offense) continue;
+      const sp = corridorSpot(w, H, id, c, B.breakBr);
+      go(w, w.byId[id], sp.to, 'ball', { key: sp.key, vars: { side: c === 'wide-left' ? 'left' : 'right', man: short(w, H) } }, sp.sprint ? 'sprint' : 'run');
+      B.busy[id] = true;
+    }
+  }
+
   // Free flow: after the first action, more actions or drive-and-kick.
   if (w.phase === 'attack' && H && !B.act && !playOf(w) && !exploreOf(w)?.on && w.shotClock > 9 && (B.actionsRun ?? 0) < 3 && w.t - (B.lastPassT ?? 0) > 1.2 && distToRim(posA(w, H)) > 6.5) {
     if (w.rand() < 0.012) startAction(w, 'auto', H);
@@ -506,6 +523,16 @@ function handlerThink(w: World, r: Recorder, a: Agent) {
     }
   }
   if (dr) return driving(w, r, a, dr);
+  // Caught on the run at the rim during a break: finish before the defense recovers.
+  if (B.breakUntil && w.t < B.breakUntil + 1.2 && distToRim(me) < 3.3 && ballSince < 0.6 && !exploreOf(w)?.on) {
+    const sp = spaceAt(w, a.id);
+    if (sp.space > 0.9) {
+      const fin: Finish = (a.def.heightCm >= 198 || a.def.attrs.finishing >= 86) && sp.space > 1.6 ? 'dunk' : 'layup';
+      callout(w, a.id, fin === 'dunk' ? { en: 'Dunk', fr: 'Dunk' } : { en: 'Layup', fr: 'Lay-up' }, 'off');
+      startShot(w, r, a.id, false, fin);
+      return;
+    }
+  }
   const bias: Record<string, number> = {};
   if (ballSince < 0.5) bias.hold = 0.05; // catch, then read
   const opts = handlerOptions(w, a, bias);
@@ -622,6 +649,30 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
     if (ahead > 0.3 && side < 1.0 && ahead < fd) {
       fd = ahead;
       front = d;
+    }
+  }
+  // A break with numbers: the defender in front has committed to the ball, so the runner next to him is open.
+  if (B.breakUntil && w.t < B.breakUntil && front && fd < 1.9 && rr < 4.6 && !exploreOf(w)?.on) {
+    let best: { o: Agent; v: number } | null = null;
+    for (const o of w.agents) {
+      if (o.side !== a.side || o.id === a.id) continue;
+      const ov = w.attack === 'near' ? o.vel : { x: -o.vel.x, z: -o.vel.z };
+      const op = add(posA(w, o.id), ov, 0.3);
+      if (distToRim(op) > 3.6 || dist(posA(w, o.id), me) > 5.5) continue;
+      let gap = 9;
+      for (const d of w.agents) if (d.side !== a.side) gap = Math.min(gap, dist(posA(w, d.id), op));
+      const { risk } = passRisk(w, a.id, o.id, 'bounce');
+      if (gap < 1.2 || risk > 0.2) continue;
+      const v = gap - risk * 5;
+      if (!best || v > best.v) best = { o, v };
+    }
+    if (best && w.rand() < brain(w, a).find + 0.1) {
+      callout(w, a.id, { en: 'Dish', fr: 'Passe' }, 'off');
+      B.drive = undefined;
+      setTask(w, a, { kind: 'dish', to: me, gait: 'run', face: posA(w, best.o.id) }, { key: 'tr-advantage-pass', vars: { to: short(w, best.o.id), count: B.breakSaid ?? '' } });
+      startPass(w, r, a.id, best.o.id, 'chest');
+      (w.board[w.offense] as { breakDish?: string }).breakDish = best.o.id;
+      return;
     }
   }
   if (rr < 2.3) {
@@ -1111,7 +1162,8 @@ function advance(w: World, r: Recorder, offs: Agent[], H: string | null) {
   const pg = offs.find((a) => a.def.pos === 'PG') ?? offs[0];
   const rebSide = Math.sign(hp.x) || 1;
   // Outlet: a big rebounder finds the point guard.
-  if (H !== pg.id && hp.z > 18 && w.t - (B.started ?? w.t) < 2.6) {
+  const needsOutlet = H !== pg.id && (w.byId[H].def.pos === 'C' || w.byId[H].def.pos === 'PF' || w.byId[H].def.attrs.handle < 62);
+  if (needsOutlet && hp.z > 18 && w.t - (B.started ?? w.t) < 2.6) {
     const outlet = S(rebSide * 5.4, Math.min(24, hp.z - 2));
     go(w, pg, outlet, 'ball', { key: 'outlet-get' }, 'sprint');
     const ha = w.byId[H];
@@ -1127,23 +1179,80 @@ function advance(w: World, r: Recorder, offs: Agent[], H: string | null) {
     const ha = w.byId[H];
     startDribble(w);
     const target = S(clamp(hp.x * 0.5, -3, 3), 8.6);
+    const br = countBreak(w, H);
+    B.breakBr = br;
     if (w.t >= ha.nextThink) {
       ha.nextThink = w.t + 0.25;
-      // Early offense: more of us near the rim than them?
-      const ahead = offs.filter((o) => posA(w, o.id).z < hp.z - 1 && distToRim(posA(w, o.id)) < 7).length;
-      const back = w.agents.filter((d) => d.side !== w.offense && posA(w, d.id).z < hp.z && distToRim(posA(w, d.id)) < 7).length;
-      if (hp.z < 12 && ahead + 1 > back) {
+      // Pitch ahead: a runner far in front with nobody between him and the rim gets the ball now.
+      if (hp.z > 10.5 && hp.z < 24 && br.back.length <= 3) {
+        let best: { o: Agent; v: number; far: boolean } | null = null;
+        for (const o of offs) {
+          if (o.id === H) continue;
+          const op = posA(w, o.id);
+          if (op.z > hp.z - 5 || dist(op, hp) > 15) continue;
+          const cover = w.agents.filter((d) => d.side !== w.offense && posA(w, d.id).z < op.z + 0.8 && dist(posA(w, d.id), op) < 3.2).length;
+          if (cover) continue;
+          const far = dist(op, hp) > 9;
+          const { risk } = passRisk(w, H, o.id, far ? 'lob' : 'chest');
+          if (risk > 0.14) continue;
+          const v = hp.z - op.z - risk * 20;
+          if (!best || v > best.v) best = { o, v, far };
+        }
+        if (best && w.rand() < 0.5 + ha.def.attrs.passing / 250) {
+          callout(w, H, { en: 'Ahead!', fr: 'Devant !' }, 'off');
+          setTask(w, ha, { kind: 'pitch', to: hp, gait: 'run', face: posA(w, best.o.id) }, { key: 'tr-pitch-ahead', vars: { to: short(w, best.o.id) } });
+          startPass(w, r, H, best.o.id, best.far ? 'lob' : 'chest');
+          return;
+        }
+      }
+      // The read: count who is back. More of us than of them is an advantage to play now.
+      const nearDef = Math.min(99, ...br.back.map((d) => dist(posA(w, d), hp)));
+      if (br.label && hp.z < 13.5 && (br.back.length === 0 || nearDef < 3.6 || hp.z < 8.6)) {
+        if (B.breakSaid !== br.label) {
+          B.breakSaid = br.label;
+          const [n, m] = br.label.split('-on-');
+          say(w, { en: `Fast break: ${n} against ${m}.`, fr: `Contre-attaque : ${n} contre ${m}.` }, 'off');
+        }
         const opts = handlerOptions(w, ha, { drive: 0.12 });
-        const pick = choose(w, ha, opts);
+        const E = exploreOf(w);
+        let pick: Opt | null = null;
+        if (E && (E.on || E.perfect)) {
+          const key = `${H}@break${(B.started ?? 0).toFixed(2)}`;
+          if (!E.asked[key] || E.forced?.key === key) {
+            const [n, m] = br.label.split('-on-');
+            const read: Bi =
+              m === '0'
+                ? { en: 'Nobody is back. What do you do?', fr: 'Personne n’est replié. Que faites-vous ?' }
+                : { en: `${n} against ${m}: you have more players than they have back. Where is the advantage?`, fr: `${n} contre ${m} : vous êtes plus nombreux que les défenseurs repliés. Où est l’avantage ?` };
+            const c = decide(w, H, read, toChoices(w, H, opts as RawOpt[]), key);
+            if (!c) {
+              if (waiting(w)) setTask(w, ha, { kind: 'read', to: hp, gait: 'walk', face: 'rim' }, { key: 'read-catch' });
+              return;
+            }
+            E.asked[key] = true;
+            pick = opts.find((o) => o.kind === c.kind && o.to === c.to && o.side === c.side) ?? opts[0];
+          }
+        }
+        pick = pick ?? choose(w, ha, opts);
         if (pick.kind !== 'hold') {
-          callout(w, H, { en: 'Advantage', fr: 'Surnombre' }, 'off');
-          execute(w, r, ha, { ...pick, why: { ...pick.why, key: pick.kind === 'drive' ? 'attack-advantage' : pick.why.key } }, opts);
+          const key = pick.kind === 'drive' ? 'attack-advantage' : pick.kind === 'pass' ? 'tr-advantage-pass' : pick.why.key;
+          execute(w, r, ha, { ...pick, why: { ...pick.why, key, vars: { ...pick.why.vars, count: br.label } } }, opts);
           w.phase = 'attack';
+          B.breakUntil = w.t + 2.6;
+          assignSlots(w);
+          return;
+        }
+        if (E?.on) {
+          // He chose to pull it out: set the offense.
+          setTask(w, ha, { kind: 'pull', to: hp, gait: 'jog', face: 'rim' }, { key: 'tr-pull-out' });
+          w.phase = 'set';
+          B.setAt = w.t;
           assignSlots(w);
           return;
         }
       }
-      go(w, ha, target, 'move', { key: 'push' }, 'run');
+      // With numbers he runs flat out; otherwise he brings it up under control.
+      go(w, ha, br.label ? S(clamp(hp.x * 0.5, -3, 3), 6.5) : target, 'move', { key: 'push' }, br.label ? 'sprint' : 'run');
     }
     // Drag screen: the trailing big screens for the ball as it crosses half court.
     {
@@ -1171,18 +1280,20 @@ function advance(w: World, r: Recorder, offs: Agent[], H: string | null) {
     const sys = w.cfg.teams[w.offense === 'A' ? 'B' : 'A'].defense;
     if ((sys === 'press221' || sys === 'press1211') && (hp.z >= 13.4 || B.pbHold !== undefined) && !(H !== pg.id && hp.z > 18 && w.t - (B.started ?? w.t) < 2.6)) return;
   }
-  const others = offs.filter((o) => o.id !== H && !(H !== pg.id && o.id === pg.id && hp.z > 18));
-  const bigsList = others.filter((o) => o.def.pos === 'C' || o.def.pos === 'PF').sort((a, b) => posA(w, a.id).z - posA(w, b.id).z);
-  const rimRunner = bigsList[0];
-  const trailer = bigsList[1];
-  const wings = others.filter((o) => o !== rimRunner && o !== trailer).sort((a, b) => posA(w, a.id).x - posA(w, b.id).x);
-  wings.forEach((o, i) => {
-    const s = wings.length === 1 ? -(Math.sign(hp.x) || 1) : i === 0 ? -1 : 1;
-    const corner = S(s * 6.6, 1.3);
-    go(w, o, posA(w, o.id).z > 8 ? S(s * 6.8, Math.max(1.3, posA(w, o.id).z - 7)) : corner, 'ball', { key: 'lane', vars: { side: s > 0 ? 'right' : 'left' } }, 'sprint');
-  });
-  if (rimRunner) go(w, rimRunner, posA(w, rimRunner.id).z > 5 ? S(0.4, 1.6) : S(-rebSide * 2.6, 1.4), 'ball', { key: 'rim-run' }, 'sprint');
-  if (trailer) go(w, trailer, S(rebSide * 2.6, 9.2), 'ball', { key: 'trail' }, 'run');
+  // The five corridors: ball in the middle, two wide, one to the rim, one trailing.
+  if (!B.lanes || B.lanesFor !== H) {
+    B.lanes = corridors(w, H);
+    B.lanesFor = H;
+  }
+  const br = B.breakBr ?? countBreak(w, H);
+  for (const o of offs) {
+    if (o.id === H || (needsOutlet && o.id === pg.id && hp.z > 18)) continue;
+    if (w.ball.mode === 'pass' && w.ball.to === o.id) continue;
+    const c = B.lanes[o.id];
+    if (!c) continue;
+    const sp = corridorSpot(w, H, o.id, c, br);
+    go(w, o, sp.to, 'ball', { key: sp.key, vars: { side: c === 'wide-left' ? 'left' : 'right', man: short(w, H) } }, sp.sprint ? 'sprint' : 'run');
+  }
 }
 
 /* ---------------- breaking a zone press ---------------- */

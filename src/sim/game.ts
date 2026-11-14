@@ -278,6 +278,15 @@ export function stepBall(w: World, r: Recorder) {
       startShot(w, r, catcher, false, 'alleyoop');
       return;
     }
+    // The dish on a break: caught in stride at the rim, he goes straight up.
+    const ob = w.board[w.offense] as { breakDish?: string };
+    if (!b.steal && ob.breakDish === catcher && distToRim(posA(w, catcher)) < 3.4) {
+      ob.breakDish = undefined;
+      const c = w.byId[catcher];
+      startShot(w, r, catcher, false, (c.def.heightCm >= 198 || c.def.attrs.finishing >= 86) && spaceAt(w, catcher).space > 1.4 ? 'dunk' : 'layup');
+      return;
+    }
+    ob.breakDish = undefined;
     if (b.steal) {
       callout(w, catcher, { en: 'Steal!', fr: 'Interception !' }, 'def');
       say(w, { en: `${nameOf(w, catcher)} jumps the passing lane: steal.`, fr: `${nameOf(w, catcher)} coupe la ligne de passe : interception.` }, 'def');
