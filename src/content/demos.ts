@@ -90,6 +90,31 @@ const RECIPES = {
   elevator: R('5out', 'elevator', 'man', 'set', 'The shooter runs between two screeners, who step together behind him like closing doors.', 'Le tireur passe entre deux poseurs, qui se rapprochent derrière lui comme des portes qui se ferment.', ['os-doors']),
   hammer: R('5out', 'hammer', 'man', 'set', 'One player drives the baseline. On the other side, a screen sends a shooter to the corner for the pass along the baseline.', 'Un joueur pénètre ligne de fond. De l’autre côté, un écran envoie un tireur dans le corner pour la passe le long de la ligne de fond.', ['os-baseline-drive']),
   chicago: R('5out', 'chicago', 'man', 'set', 'A pin-down frees the shooter, who runs straight into a handoff from the big: two screens in a row.', 'Un pin-down libère le tireur, qui enchaîne sur un main à main avec l’intérieur : deux écrans de suite.', ['os-handoff']),
+  twist: R('horns', 'hornsTwist', 'drop', 'set', 'From Horns, one big screens for the ball, then the other big screens at once the other way.', 'En Horns, un intérieur pose pour le porteur, puis l’autre pose aussitôt dans l’autre sens.', ['pnr-rescreen']),
+  hornsFlare: R('horns', 'hornsFlare', 'man', 'set', 'From Horns, the guard passes to one big at the elbow and gets a flare screen from the other.', 'En Horns, le meneur passe à un intérieur au coude et reçoit un écran flare de l’autre.', ['os-run']),
+  spainBrain: R('5out', 'spain', 'drop', 'set', 'As the big rolls, a third player screens the big’s defender from behind, then runs out to the top.', 'Quand l’intérieur roule, un troisième joueur écrante son défenseur dans le dos, puis ressort en tête.', ['spain-back-screen']),
+  ram: R('5out', 'ram', 'drop', 'set', 'A guard first screens the big’s defender near the basket. The big then comes up to screen for the ball with his defender late.', 'Un arrière écrante d’abord le défenseur de l’intérieur près du panier. L’intérieur monte ensuite poser sur le porteur avec son défenseur en retard.', ['ram-screen', 'ram-screened']),
+  drag: R('5out', 'drag', 'drop', 'defRebound', 'Red runs after the rebound. The trailing big screens for the ball as it crosses half court, before the defense is set.', 'Les Rouges courent après le rebond. L’intérieur qui suit pose un écran quand le ballon passe le milieu, avant que la défense soit en place.', ['pnr-screen', 'lane']),
+  doubleDrag: R('5out', 'doubleDrag', 'drop', 'defRebound', 'In transition, two screens in a row for the ball: the first screener rolls, the second pops.', 'En transition, deux écrans de suite pour le porteur : le premier poseur roule, le second s’écarte.', ['pnr-second-screen']),
+  handoff: R('5out', 'dho', 'man', 'set', 'The big holds the ball at the top. A guard runs to him, takes it from his hands and turns the corner; the big rolls.', 'L’intérieur tient le ballon en tête. Un arrière court vers lui, le prend dans ses mains et déborde ; l’intérieur roule.', ['os-handoff']),
+  // ---- court geography: where to look ----
+  geoCourt: R('5out', 'auto', 'man', 'set', 'Look at the floor: the painted lane under the basket, the three-point arc around it, the corners, the wings and the top.', 'Regardez le terrain : la raquette peinte sous le panier, l’arc à trois points autour, les corners, les ailes et la tête de raquette.'),
+  geoPaint: R('5out', 'cornerDrive', 'man', 'set', 'The paint is the dark rectangle under the basket. Watch the driver enter it and the defenders collapse into it.', 'La raquette est le rectangle foncé sous le panier. Regardez le pénétrant y entrer et les défenseurs s’y replier.', ['help'], 'baseline'),
+  geoArc: R('5out', 'auto', 'man', 'set', 'All five red players start behind the curved line: a shot from there is worth three points.', 'Les cinq Rouges démarrent derrière la ligne courbe : un tir de là vaut trois points.'),
+  geoCorner: R('5out', 'highPnR', 'drop', 'set', 'Watch the two red players standing in the corners, where the sideline meets the baseline: the shortest three-point shot.', 'Regardez les deux Rouges placés dans les corners, là où la touche rejoint la ligne de fond : le tir à trois points le plus court.', ['pnr-strong-corner', 'pnr-weak-corner']),
+  geoWing: R('5out', 'wingDrive', 'man', 'set', 'The ball starts on the wing: outside the arc, on the side, level with the free-throw line.', 'Le ballon démarre sur l’aile : derrière l’arc, sur le côté, à hauteur de la ligne des lancers.'),
+  geoSlot: R('5out', 'pindown', 'man', 'set', 'The ball handler stands in the slot: above the arc, between the top and the wing.', 'Le porteur se tient dans le slot : au-dessus de l’arc, entre l’axe et l’aile.', ['os-wait']),
+  geoElbow: R('horns', 'highPnR', 'drop', 'set', 'The two red bigs stand at the elbows: the two corners of the free-throw line.', 'Les deux intérieurs rouges sont aux coudes : les deux angles de la ligne des lancers.', ['horns-elbow']),
+  geoBlock: R('4out1in', 'post', 'man', 'set', 'The big sets up on the block: the small mark on the edge of the lane, close to the basket.', 'L’intérieur s’installe au bloc : la petite marque au bord de la raquette, près du panier.'),
+  geoNail: R('5out', 'highPnR', 'drop', 'set', 'Watch the blue defender who steps to the middle of the free-throw line as the ball comes downhill: that spot is the nail.', 'Regardez le défenseur bleu qui vient au milieu de la ligne des lancers quand le ballon attaque : cet endroit, c’est le nail.', ['pnr-nail-stunt']),
+  geoDunker: R('4out1in', 'wingDrive', 'man', 'set', 'During the drive, a red big waits on the baseline just outside the lane: the dunker spot.', 'Pendant la pénétration, un intérieur rouge attend sur la ligne de fond juste hors raquette : le poste dunker.', ['dunker']),
+  // ---- positions: whom to watch ----
+  posAll: R('4out1in', 'auto', 'man', 'set', 'Five positions: #3 point guard, #11 shooting guard, #7 small forward, #21 power forward, #34 center. Watch where each one plays.', 'Cinq postes : n° 3 meneur, n° 11 arrière, n° 7 ailier, n° 21 ailier fort, n° 34 pivot. Regardez où chacun joue.'),
+  posPG: R('5out', 'highPnR', 'drop', 'set', 'Watch red #3, the point guard: he brings the ball up, calls the play and makes the first read.', 'Regardez le n° 3 rouge, le meneur : il remonte le ballon, annonce le système et fait la première lecture.', ['pnr-use']),
+  posSG: R('5out', 'pindown', 'man', 'set', 'Watch red #11, the shooting guard: the best shooter, running off a screen to get open.', 'Regardez le n° 11 rouge, l’arrière : le meilleur tireur, qui court autour d’un écran pour se démarquer.', ['os-run']),
+  posSF: R('5out', 'auto', 'man', 'set', 'Watch red #7, the small forward: he plays on the wing, big enough to finish inside and quick enough to guard several positions.', 'Regardez le n° 7 rouge, l’ailier : il joue sur l’aile, assez grand pour finir à l’intérieur et assez vif pour défendre plusieurs postes.'),
+  posPF: R('5out', 'pop', 'drop', 'set', 'Watch red #21, the power forward: he screens, then steps out to shoot.', 'Regardez le n° 21 rouge, l’ailier fort : il pose l’écran, puis s’écarte pour tirer.', ['pnr-pop']),
+  posC: R('5out', 'highPnR', 'hedge', 'set', 'Watch red #34, the center: the tallest player. He screens, rolls to the rim and protects the basket on defense.', 'Regardez le n° 34 rouge, le pivot : le plus grand. Il pose l’écran, roule au cercle et protège le panier en défense.', ['pnr-roll']),
 } satisfies Record<string, Demo>;
 
 type Key = keyof typeof RECIPES;
@@ -102,13 +127,17 @@ const MAP: Record<string, Key> = {
   'attack-the-closeout': 'wingDrive', 'retreat-dribble': 'pnrBlitz', 'pull-up-jumper': 'pnrDrop', 'catch-and-shoot': 'wingDrive', layup: 'layup',
   'outlet-pass': 'outlet', 'pitch-ahead-pass': 'outlet', 'entry-pass': 'post', 'kick-out-pass': 'cornerDrive', 'drive-and-kick': 'wingDrive', 'extra-pass': 'topDrive', 'ball-reversal': 'zone23',
   'eight-second-rule': 'press', 'illegal-screen': 'pnrDrop',
+  'court-anatomy': 'geoCourt', paint: 'geoPaint', 'three-point-line': 'geoArc', corner: 'geoCorner', wing: 'geoWing', slot: 'geoSlot', elbow: 'geoElbow', 'high-post': 'geoElbow', block: 'geoBlock', nail: 'geoNail', 'dunker-spot': 'geoDunker',
+  'player-positions': 'posAll', 'point-guard': 'posPG', 'shooting-guard': 'posSG', 'small-forward': 'posSF', 'power-forward': 'posPF', center: 'posC',
+  'chest-pass': 'zone23', 'bounce-pass': 'topLock', 'force-baseline': 'pnrIce', 'advanced-transition-systems': 'doubleDrag', 'multiple-screen-sequences': 'stagger', 'offensive-counters': 'topLock', 'matchup-manipulation': 'pnrSwitch',
+  'horns-twist': 'twist', 're-screens': 'twist', 'horns-flare': 'hornsFlare', 'stack-pick-and-roll': 'spainBrain', 'ram-screen': 'ram', 'screen-the-screener': 'ram', 'drag-screen': 'drag', 'double-drag': 'doubleDrag',
   'curl-cuts': 'curl', 'fade-cuts': 'fade', 'flare-cuts': 'flare', 'v-cuts': 'vcut', 'lock-and-trail': 'trail', 'top-lock': 'topLock', 'going-under': 'under', 'bump-the-cutter': 'bump',
   'zipper-cut': 'zipper', 'iverson-cut': 'iverson', 'ucla-cut': 'ucla', 'floppy-action': 'floppy', 'elevator-screen': 'elevator', 'hammer-action': 'hammer', 'chicago-action': 'chicago', 'zoom-action': 'chicago',
   'reverse-layup': 'reverse', 'euro-step': 'euro', floater: 'floater', dunk: 'dunk', 'alley-oop': 'oop', 'lob-pass': 'oop', 'step-back': 'stepback', crossover: 'cross', 'spin-move': 'spin',
   'between-the-legs': 'sizeUp', 'behind-the-back': 'sizeUp', hesitation: 'hesi', 'put-back': 'putback', shooting: 'wingDrive', dribbling: 'sizeUp', passing: 'zone23', 'weak-side-rebound': 'glass',
   // offensive fundamentals
   screens: 'pnrDrop', 'on-ball-screens': 'pnrHedge', 'off-ball-screens': 'pindown', 'flare-screens': 'flare', 'down-screens': 'pindown', 'pin-down-screens': 'pindown', 'back-screens': 'backscreen',
-  'stagger-screens': 'stagger', 'slip-screens': 'pnrSlip', dho: 'dho', 'give-and-go': 'giveGo', isolation: 'iso', 'pick-and-roll': 'pnrDrop', 'pick-and-pop': 'pnrPop', 'post-ups': 'post',
+  'stagger-screens': 'stagger', 'slip-screens': 'pnrSlip', dho: 'handoff', 'give-and-go': 'giveGo', isolation: 'iso', 'pick-and-roll': 'pnrDrop', 'pick-and-pop': 'pnrPop', 'post-ups': 'post',
   'offensive-rebounding': 'glass', 'backdoor-cuts': 'topLock', 'basket-cut': 'giveGo', lift: 'baselineDrive', drift: 'topDrive', shake: 'pnrHedge', 'fill-behind': 'wingDrive', 'post-seal': 'pnrSwitch',
   // defensive fundamentals
   'on-ball-defense': 'iso', 'defensive-stance': 'iso', closeouts: 'wingDrive', 'off-ball-defense': 'fiveOut', 'help-defense': 'cornerDrive', 'weak-side-help': 'baselineDrive', 'help-and-recover': 'wingDrive',
@@ -117,9 +146,9 @@ const MAP: Record<string, Key> = {
   'show-and-recover': 'pnrHedge', 'late-switch': 'pnrLate', 'switch-and-stay': 'pnrSwitch', 'gap-help': 'iso', 'tag-and-release': 'pnrTag', 'find-a-body': 'getBack', 'hit-and-find': 'glass',
   'crash-the-glass': 'glass', 'floor-balance': 'glass', 'rebound-and-outlet': 'outlet',
   // offensive systems
-  'motion-offense': 'motion', 'five-out-offense': 'fiveOut', 'four-out-one-in': 'fourOut', 'three-out-two-in': 'threeOut', 'horns-offense': 'horns', 'spain-pick-and-roll': 'spain',
+  'motion-offense': 'motion', 'five-out-offense': 'fiveOut', 'four-out-one-in': 'fourOut', 'three-out-two-in': 'threeOut', 'horns-offense': 'horns', 'spain-pick-and-roll': 'spainBrain',
   'transition-offense': 'lanes', 'secondary-break': 'lanes', 'half-court-offense': 'fourOut', 'mismatch-exploitation': 'pnrSwitch', 'running-lanes': 'lanes', 'wide-lanes': 'lanes', 'rim-run': 'lanes',
-  trailer: 'lanes', 'primary-break': 'steal', 'three-lane-break': 'lanes', 'early-offense': 'lanes', 'cross-matching': 'getBack', 'stop-the-ball': 'getBack', 'empty-side-pick-and-roll': 'pnrEmpty',
+  trailer: 'lanes', 'primary-break': 'steal', 'three-lane-break': 'lanes', 'early-offense': 'drag', 'cross-matching': 'getBack', 'stop-the-ball': 'getBack', 'empty-side-pick-and-roll': 'pnrEmpty',
   // defensive systems
   'man-to-man-defense': 'fiveOut', 'switching-defense': 'staggerSwitch', '2-3-zone': 'zone23', '3-2-zone': 'zone32', '1-2-2-zone': 'zone122', '1-3-1-zone': 'zone131', 'full-court-press': 'press',
   'half-court-press': 'halfPress', 'press-break-systems': 'press', 'denial-defense': 'deny', 'press-break-inbound': 'press',

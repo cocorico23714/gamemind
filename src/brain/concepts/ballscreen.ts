@@ -47,11 +47,11 @@ const defBoard = (w: World) => w.board[defSide(w)] as { man?: Record<string, str
 const isBig = (w: World, id: string) => w.byId[id].def.heightCm >= 203;
 
 /** Which coverage the defense plays on this screen. */
-function coverageFor(w: World, scDef: string | null, variant: string): string {
+function coverageFor(w: World, scDef: string | null, high: boolean): string {
   const sys = w.cfg.teams[defSide(w)].defense;
   if (sys.startsWith('zone')) return 'zone';
   if (sys === 'drop' || sys === 'hedge' || sys === 'blitz' || sys === 'switch') return sys;
-  if (sys === 'ice') return variant === 'high' ? 'drop' : 'ice';
+  if (sys === 'ice') return high ? 'drop' : 'ice';
   if (sys === 'pressure' || sys === 'press') return 'blitz';
   // Plain man-to-man: the screener's defender decides by who he is.
   if (scDef && isBig(w, scDef) && w.byId[scDef].def.attrs.speed < 70) return 'drop';
@@ -59,8 +59,8 @@ function coverageFor(w: World, scDef: string | null, variant: string): string {
 }
 
 /** The spot above the arc where the handler starts. */
-function startSpot(variant: string, side0: number): Vec2 {
-  if (variant === 'high' || variant === 'pop' || variant === 'slip') return V(-0.4 * side0, RIM.z + ARC + 1.3);
+function startSpot(high: boolean, side0: number): Vec2 {
+  if (high) return V(-0.4 * side0, RIM.z + ARC + 1.3);
   // Side / empty side: the wing, a step beyond the arc.
   const a = (52 * Math.PI) / 180;
   return V(side0 * Math.min(5.7, Math.sin(a) * (ARC + 1.1)), RIM.z + Math.cos(a) * (ARC + 1.1));
@@ -78,6 +78,12 @@ register({
     empty: { en: 'Empty-side pick-and-roll', fr: 'Pick-and-roll côté vide' },
     pop: { en: 'Pick-and-pop', fr: 'Pick-and-pop' },
     slip: { en: 'Pick-and-slip', fr: 'Pick-and-slip' },
+    horns: { en: 'Horns', fr: 'Horns' },
+    twist: { en: 'Horns twist', fr: 'Horns twist' },
+    spain: { en: 'Spain pick-and-roll', fr: 'Pick-and-roll Spain' },
+    ram: { en: 'Ram screen into pick-and-roll', fr: 'Écran ram puis pick-and-roll' },
+    drag: { en: 'Drag screen', fr: 'Écran drag' },
+    doubleDrag: { en: 'Double drag', fr: 'Double drag' },
   },
   spec: {
     summary: {
@@ -128,9 +134,21 @@ register({
     if (!sc) return null;
     const side0 = Math.sign(hp.x) || (w.rand() < 0.5 ? 1 : -1);
     // High: the screen comes from the side the screener is on. Side: the screen is on the top side, the handler goes middle.
-    const high = variant === 'high' || variant === 'pop' || variant === 'slip';
+    const high = variant !== 'side' && variant !== 'empty';
     const side = high ? Math.sign(posA(w, sc.id).x) || 1 : -side0;
-    return { roles: { BH: H, SC: sc.id }, droles: {}, side, coverage: 'drop', data: { side0, high } };
+    const roles: Record<string, string> = { BH: H, SC: sc.id };
+    const data: Record<string, unknown> = { side0, high };
+    const rest = offs.filter((a) => a.id !== sc.id);
+    // The extra roles of the play.
+    if (variant === 'horns' || variant === 'twist' || variant === 'doubleDrag') {
+      const other = rest.filter((a) => a.def.pos === 'C' || a.def.pos === 'PF').sort((a, b) => b.def.heightCm - a.def.heightCm)[0] ?? [...rest].sort((a, b) => b.def.heightCm - a.def.heightCm)[0];
+      if (other) roles.SC2 = other.id;
+    }
+    if (variant === 'spain') roles.BACK = [...rest].sort((a, b) => b.def.attrs.three - a.def.attrs.three)[0].id;
+    if (variant === 'ram') roles.RAM = [...rest].filter((a) => a.def.pos !== 'C').sort((a, b) => a.def.heightCm - b.def.heightCm)[0].id;
+    // A drag screen is set where the ball already is, in the flow of the break.
+    if (variant === 'drag' || variant === 'doubleDrag') data.start = V(clamp(hp.x, -3, 3), clamp(hp.z, 8.9, 10.4));
+    return { roles, droles: {}, side, coverage: 'drop', data };
   },
 
   first: 'setup',
@@ -143,7 +161,25 @@ register({
       const s = P.side;
       const side0 = P.data.side0 as number;
       const high = P.data.high as boolean;
-      const start = (P.data.start as Vec2) ?? (P.data.start = startSpot(P.variant, high ? -s || side0 : side0));
+      // Ram: first a small screens the big's defender near the block, so he arrives late to the ball screen.
+      if (P.variant === 'ram' && !P.data.ramDone && P.roles.RAM) {
+        const low = V(s * 2.3, 2.5);
+        const rs = V(s * 2.4, 4.0);
+        startDribble(w);
+        c.O('BH', I(startSpot(true, -s), { key: 'pnr-wait', vars: { screener: name(w, P.roles.SC) } }, 'jog', 'rim'));
+        c.O('SC', I(low, { key: 'ram-low', vars: { for: name(w, P.roles.RAM) } }, 'run'));
+        const rd = dist(c.pos('RAM'), rs);
+        c.O('RAM', I(rs, { key: 'ram-screen', vars: { for: name(w, P.roles.SC) } }, 'run', 'ball', rd < 0.7 ? 'screen' : undefined));
+        if ((dist(c.pos('SC'), low) < 0.9 && rd < 0.6 && c.el > 0.5) || c.el > 4) {
+          P.data.ramDone = true;
+          P.data.ramAt = w.t;
+          P.data.ramSpot = rs;
+          c.say('RAM', { en: 'Ram', fr: 'Ram' });
+          P.ts = w.t;
+        }
+        return;
+      }
+      const start = (P.data.start as Vec2) ?? (P.data.start = startSpot(high, high ? -s || side0 : side0));
       const hp = c.pos('BH');
       const sp = c.pos('SC');
       const M = c.M;
@@ -152,7 +188,7 @@ register({
       if (poa) P.droles.POA = poa;
       if (sd) P.droles.SD = sd;
       if (!P.data.cov) {
-        P.coverage = coverageFor(w, sd, P.variant);
+        P.coverage = coverageFor(w, sd, high);
         P.data.cov = true;
       }
       startDribble(w);
@@ -175,6 +211,7 @@ register({
         say(w, { en: `${w.cfg.teams[w.offense].name.en}: ${this_(P.variant).en}. Coverage: ${COV[P.coverage].en}.`, fr: `${w.cfg.teams[w.offense].name.fr} : ${this_(P.variant).fr}. Couverture : ${COV[P.coverage].fr}.` }, 'off');
       }
       defendSetup(c, screenAt, poaP);
+      extras(c, 'setup');
       // Screen set: still and on spot (a slip goes before contact).
       const still = sdist < 0.45 && Math.hypot(w.byId[P.roles.SC].vel.x, w.byId[P.roles.SC].vel.z) < 0.7;
       if (slip && sdist < 1.0 && atSpot) {
@@ -208,6 +245,8 @@ register({
           c.say(P.droles.POA, { en: 'Ice!', fr: 'Ice !' }, 'def');
         }
         defendUse(c, screen);
+      extras(c, 'use');
+        extras(c, 'use');
         if (c.el > 0.8) {
           P.data.action = 'roll';
           c.to('read');
@@ -224,8 +263,22 @@ register({
       // At the screen: does the handler's man get through?
       if (!P.data.nav && P.droles.POA && dist(hp, sp) < 1.05) resolveNavigation(c);
       defendUse(c, screen);
+      extras(c, 'use');
+      if (past && (c.el > 0.4 || dist(hp, elbow) < 1.6) && (P.variant === 'twist' || P.variant === 'doubleDrag') && !P.data.twisted && P.roles.SC2) {
+        // A second screen at once: the other way (twist), or the same way (double drag).
+        P.data.twisted = true;
+        const first = P.roles.SC;
+        P.roles.SC = P.roles.SC2;
+        P.roles.SC2 = first;
+        if (P.variant === 'twist') P.side = -P.side;
+        P.data.start = hp;
+        for (const k of ['nav', 'navAt', 'setAt', 'screen', 'swapped', 'hedgeAt', 'tagged', 'iceSaid']) delete P.data[k];
+        c.say('SC', P.variant === 'twist' ? { en: 'Twist!', fr: 'Twist !' } : { en: 'Second screen', fr: 'Deuxième écran' });
+        w.reasons[P.roles.SC].push({ t: w.t, why: { key: 'pnr-rescreen', vars: { for: name(w, P.roles.BH) } }, task: 'screen' });
+        return c.to('setup');
+      }
       if (past && (c.el > 0.55 || dist(hp, elbow) < 1.4)) {
-        P.data.action = P.variant === 'pop' ? 'pop' : P.coverage === 'blitz' ? 'short' : P.coverage === 'switch' || P.data.nav === 'stuck' ? 'seal' : 'roll';
+        P.data.action = P.variant === 'pop' || (P.variant === 'doubleDrag' && P.data.twisted) ? 'pop' : P.coverage === 'blitz' ? 'short' : P.coverage === 'switch' || P.data.nav === 'stuck' ? 'seal' : 'roll';
         c.to('read');
       } else if (c.el > 2.2) {
         P.data.action = 'roll';
@@ -244,6 +297,7 @@ register({
       // The screener's second job.
       screenerAfter(c, action);
       defendRead(c);
+      extras(c, 'read');
       if (H !== P.roles.BH) return c.to('flow');
       startDribble(w);
       // Keep attacking downhill while the read develops.
@@ -276,6 +330,7 @@ register({
       const H = holder(w);
       if (H !== P.roles.SC && w.ball.mode !== 'pass' && c.el < 1.0 && action !== 'pop') screenerAfter(c, action);
       if (c.el < 0.8) defendRead(c);
+      extras(c, 'read');
       if (c.el > 1.0 || w.ball.mode === 'shot') c.end();
     },
   },
@@ -292,6 +347,7 @@ register({
       { k: 'wc', p: V(-sb * 6.75, 1.2), why: 'pnr-weak-corner' },
       { k: 'ww', p: V(-sb * 5.0, 6.6), why: 'pnr-weak-45' },
     ];
+    if (P.variant === 'horns' || P.variant === 'twist' || P.variant === 'spain') spots.length = 2;
     if (P.variant === 'empty') spots[0] = { k: 'slot', p: V(-sb * 2.4, 8.7), why: 'pnr-empty-side' };
     // A non-screener big stays near the rim on the weak side (dunker spot).
     if ((a.def.pos === 'C' || a.def.pos === 'PF') && distToRim(me) < 4.5) return I(V(-sb * 2.7, 1.3), { key: 'pnr-dunker', vars: { handler: name(w, P.roles.BH) } }, 'jog');
@@ -338,6 +394,12 @@ function this_(variant: string): Bi {
       empty: { en: 'Empty-side pick-and-roll', fr: 'Pick-and-roll côté vide' },
       pop: { en: 'Pick-and-pop', fr: 'Pick-and-pop' },
       slip: { en: 'Pick-and-slip', fr: 'Pick-and-slip' },
+      horns: { en: 'Horns', fr: 'Horns' },
+      twist: { en: 'Horns twist', fr: 'Horns twist' },
+      spain: { en: 'Spain pick-and-roll', fr: 'Pick-and-roll Spain' },
+      ram: { en: 'Ram screen into pick-and-roll', fr: 'Écran ram puis pick-and-roll' },
+      drag: { en: 'Drag screen', fr: 'Écran drag' },
+      doubleDrag: { en: 'Double drag', fr: 'Double drag' },
     } as Record<string, Bi>
   )[variant];
 }
@@ -684,4 +746,53 @@ function runChoice(c: Ctx, pick: Choice) {
   const raw: RawOpt = { kind: pick.kind === 'move' ? 'hold' : pick.kind, ev: pick.ev, to: pick.to, side: pick.side, why: { key: pick.kind === 'pass' ? 'pass' : pick.kind, vars: {} } };
   const match = opts.find((o) => o.kind === raw.kind && o.to === raw.to && o.side === raw.side);
   execute(w, r, bh, (match ?? raw) as never, opts as never, pick.pass);
+}
+
+/** The extra roles of the richer plays: the second big (Horns, twist, double drag), the back screener (Spain), the ram screener. */
+function extras(c: Ctx, phase: 'setup' | 'use' | 'read') {
+  const { w, P } = c;
+  const s = P.side;
+  const v = P.variant;
+  const sd = P.droles.SD;
+  const H = P.roles.BH;
+  if (P.roles.SC2 && holder(w) !== P.roles.SC2) {
+    const sc2 = P.roles.SC2;
+    if (P.data.twisted) {
+      // He set the first screen: now he rolls while the second one is used.
+      c.O(sc2, I(V(clamp(c.pos('BH').x * 0.2, -0.8, 0.8), 1.9), { key: 'pnr-roll', vars: { handler: name(w, H) } }, 'sprint', 'ball'));
+    } else if (v === 'doubleDrag') {
+      const first = (P.data.screen as Vec2) ?? c.pos('SC');
+      c.O(sc2, I(add(first, V(s * 1.6, -0.7)), { key: 'pnr-second-screen', vars: { for: name(w, H) } }, 'run', 'ball', 'screen'));
+    } else if (phase === 'setup') c.O(sc2, I(V(-s * 2.2, 6.4), { key: 'horns-elbow', vars: { handler: name(w, H) } }, 'jog'));
+    else if (v === 'horns') c.O(sc2, I(V(-s * 2.6, 8.8), { key: 'horns-pop', vars: { handler: name(w, H) } }, 'run'));
+    else c.O(sc2, I(V(-s * 2.2, 6.4), { key: 'horns-elbow', vars: { handler: name(w, H) } }, 'walk'));
+  }
+  if (P.roles.BACK && holder(w) !== P.roles.BACK) {
+    const back = P.roles.BACK;
+    if (phase === 'setup' || !sd) c.O(back, I(V(0, 4.5), { key: 'spain-wait', vars: { screener: name(w, P.roles.SC) } }, 'jog'));
+    else {
+      const backAt = P.data.backAt as number | undefined;
+      const sdp = posA(w, sd);
+      if (backAt === undefined) {
+        // Into the back of the big's defender, between him and the rim.
+        const at = add(sdp, norm(sub(RIM, sdp)), 0.65);
+        c.O(back, I(at, { key: 'spain-back-screen', vars: { man: name(w, sd), screener: name(w, P.roles.SC) } }, 'run', sdp, 'screen'));
+        if (dist(c.pos(back), at) < 0.6) {
+          P.data.backAt = w.t;
+          c.say(back, { en: 'Spain', fr: 'Spain' });
+        }
+      } else if (w.t - backAt < 0.7) {
+        c.O(back, I(c.pos(back), { key: 'spain-back-screen', vars: { man: name(w, sd), screener: name(w, P.roles.SC) } }, 'walk', sdp, 'screen'));
+        if (!P.data.swapped) c.D(sd, I(sdp, { key: 'spain-screened', vars: { man: name(w, back) } }, 'walk'));
+      } else c.O(back, I(V(-s * 0.4, 8.9), { key: 'spain-pop', vars: { handler: name(w, H) } }, 'run'));
+    }
+  }
+  if (P.roles.RAM && P.data.ramDone) {
+    const since = w.t - Number(P.data.ramAt);
+    const rs = P.data.ramSpot as Vec2;
+    if (since < 0.9) {
+      c.O('RAM', I(rs, { key: 'ram-screen', vars: { for: name(w, P.roles.SC) } }, 'walk', 'ball', 'screen'));
+      if (sd) c.D(sd, I(add(rs, norm(sub(RIM, rs)), 0.7), { key: 'ram-screened', vars: { man: name(w, P.roles.RAM) } }, 'walk'));
+    } else delete P.roles.RAM; // back to spacing
+  }
 }

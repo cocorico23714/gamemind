@@ -186,3 +186,26 @@ describe('basketball brain: off-ball screens', () => {
     expect(seen).toBeGreaterThan(0);
   });
 });
+
+describe('basketball brain: Horns, Spain, ram, drag and handoffs', () => {
+  const run = (offense: OffSystem, action: OffAction, defense: DefSystem, start: StartKind, need: string[]) => {
+    let ok = 0;
+    for (let i = 0; i < 6; i++) {
+      const p = sim({ offense, action, defense, start, seed: `hx-${action}-${i}` }).next();
+      expect(auditClip(p.clip).overlaps.length).toBe(0);
+      const keys = tasksOf(p, [...OFF_IDS, ...DEF_IDS]);
+      if (need.every((k) => keys.includes(k))) ok++;
+    }
+    return ok;
+  };
+  it('Horns: bigs at the elbows, one screens and the other pops', () => expect(run('horns', 'highPnR', 'drop', 'set', ['horns-elbow', 'horns-pop', 'pnr-screen'])).toBeGreaterThanOrEqual(5));
+  it('Horns twist: a second screen the other way', () => expect(run('horns', 'hornsTwist', 'drop', 'set', ['pnr-rescreen'])).toBeGreaterThanOrEqual(5));
+  it('Spain: the back screen hits the big’s defender, then the screener pops', () => expect(run('5out', 'spain', 'drop', 'set', ['spain-back-screen', 'spain-screened', 'spain-pop'])).toBeGreaterThanOrEqual(5));
+  it('Ram: the big’s defender is screened before the ball screen', () => expect(run('5out', 'ram', 'drop', 'set', ['ram-screen', 'ram-screened', 'pnr-screen'])).toBeGreaterThanOrEqual(5));
+  it('Drag: the ball screen comes in the flow of the break', () => expect(run('5out', 'drag', 'drop', 'defRebound', ['lane', 'pnr-screen'])).toBeGreaterThanOrEqual(5));
+  it('Double drag: two screens, first rolls, second pops', () => expect(run('5out', 'doubleDrag', 'drop', 'defRebound', ['pnr-second-screen', 'pnr-roll', 'pnr-pop'])).toBeGreaterThanOrEqual(5));
+  it('Handoff: the guard takes it from the big, who rolls; denied, he goes back door', () => {
+    expect(run('5out', 'dho', 'man', 'set', ['os-handoff', 'pnr-roll'])).toBeGreaterThanOrEqual(5);
+    expect(run('5out', 'dho', 'pressure', 'set', ['os-backdoor'])).toBeGreaterThanOrEqual(5);
+  });
+});

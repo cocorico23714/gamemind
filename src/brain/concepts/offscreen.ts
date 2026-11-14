@@ -159,6 +159,28 @@ const SPECS: Record<string, Spec> = {
     drive: V(-4.4, 1.5),
     call: { en: 'Hammer', fr: 'Hammer' },
   },
+  dho: {
+    name: { en: 'Dribble handoff', fr: 'Main à main' },
+    ball: V(-1.6, 9.1),
+    cutter: V(5.7, 6.3),
+    screens: [],
+    exits: { straight: V(2.5, 8.1), curl: V(2.5, 8.1), fade: V(2.5, 8.1), backdoor: V(1.2, 1.9) },
+    read: { trail: 'straight', gap: 'straight', stuck: 'straight', toplock: 'backdoor', switch: 'straight' },
+    passFirst: { to: 'big', spot: V(1.6, 8.3) },
+    handoff: true,
+    call: { en: 'Handoff', fr: 'Main à main' },
+  },
+  hornsFlare: {
+    name: { en: 'Horns flare', fr: 'Horns flare' },
+    ball: V(0, 9.3),
+    cutter: V(0, 9.3),
+    screens: [V(-1.9, 7.8)],
+    exits: { straight: V(-5.8, 5.9), curl: V(-1.6, 5.2), fade: V(-6.5, 2.8), backdoor: V(-1.0, 2.0) },
+    read: { trail: 'straight', gap: 'curl', stuck: 'straight', toplock: 'backdoor', switch: 'straight' },
+    passFirst: { to: 'big', spot: V(2.2, 6.6) },
+    passerCuts: true,
+    call: { en: 'Flare', fr: 'Flare' },
+  },
   chicago: {
     name: { en: 'Chicago action', fr: 'Action Chicago' },
     ball: V(-1.8, 9.0),
@@ -235,7 +257,7 @@ register({
     if (S.passFirst?.to === 'big') {
       roles.FIRST = bigs[0].id;
       const rest = pool.filter((x) => x.id !== bigs[0].id);
-      roles.SCR = rest[0].id;
+      roles.SCR = S.screens.length ? rest[0].id : bigs[0].id;
     } else {
       if (S.passFirst?.to === 'wing') roles.FIRST = wings[0].id;
       const scr = pool.filter((x) => x.id !== roles.FIRST);
@@ -257,8 +279,8 @@ register({
       const cut = P.roles.CUT;
       const cd = c.M.rel[cut]?.man;
       if (cd) P.droles.CD = cd;
-      const scrIds = [P.roles.SCR, P.roles.SCR2].filter(Boolean) as string[];
-      const sd = c.M.rel[scrIds[scrIds.length - 1]]?.man;
+      const scrIds = ([P.roles.SCR, P.roles.SCR2].filter(Boolean) as string[]).slice(0, S.screens.length);
+      const sd = c.M.rel[scrIds[scrIds.length - 1] ?? P.roles.SCR]?.man;
       if (sd) P.droles.SD = sd;
       if (!P.data.said) {
         P.data.said = true;
@@ -279,7 +301,7 @@ register({
           const fs = mir(S.passFirst.spot, s);
           c.O(first, I(fs, { key: 'os-receive', vars: { from: name(w, passer) } }, 'run'));
           // The screen is in place before the pass, so the cut can follow it at once.
-          const scrSet = [P.roles.SCR, P.roles.SCR2].filter(Boolean).every((id, i) => dist(posA(w, id as string), mir(S.screens[i], s)) < 0.9);
+          const scrSet = scrIds.every((id, i) => dist(posA(w, id), mir(S.screens[i], s)) < 0.9);
           if (at && scrSet && dist(posA(w, first), fs) < 1.0) {
             const opts = handlerOptions(w, w.byId[passer]) as RawOpt[];
             const pass = opts.find((o) => o.kind === 'pass' && o.to === first) ?? { kind: 'pass' as const, ev: 1, to: first, why: { key: 'pass', vars: {} } };
@@ -311,7 +333,7 @@ register({
       // Top lock: the defender stands on the high side to deny the screen.
       if (P.coverage === 'toplock' && cd && !S.passerCuts) {
         const cp = posA(w, cut);
-        c.D(cd, I(toward(cp, mir(S.screens[0], s), 0.8), { key: 'os-toplock', vars: { man: name(w, cut) } }, 'run', 'ball'));
+        c.D(cd, I(toward(cp, S.screens[0] ? mir(S.screens[0], s) : posA(w, P.roles.PASSER), 0.8), { key: 'os-toplock', vars: { man: name(w, cut) } }, 'run', 'ball'));
       }
       if ((ready && c.el > 0.6) || c.el > 5.5) {
         c.say('CUT', S.call);
@@ -330,7 +352,7 @@ register({
       const cp = posA(w, cut);
       const idx = Number(P.data.idx ?? 0);
       const screens = S.screens.map((p) => mir(p, s));
-      const scrIds = [P.roles.SCR, P.roles.SCR2].filter(Boolean) as string[];
+      const scrIds = ([P.roles.SCR, P.roles.SCR2].filter(Boolean) as string[]).slice(0, S.screens.length);
       const nav = P.data.nav as Nav | undefined;
       const exitKind: Exit = exitOf(S, nav, !!P.data.loose);
       const exit = mir(S.exits[exitKind], s);
@@ -339,6 +361,11 @@ register({
         startDribble(w);
         if (S.drive) c.O('PASSER', I(mir(S.drive, s), { key: 'os-baseline-drive', vars: { cutter: name(w, cut) } }, 'run', 'move'));
         else c.O('PASSER', I(posA(w, P.roles.PASSER), { key: 'os-wait', vars: { cutter: name(w, cut) } }, 'walk', 'rim'));
+      }
+      // No screen at all (a plain handoff): the read of the defender is made as he starts.
+      if (!screens.length && !nav) {
+        resolveNav(c);
+        P.data.offAt = w.t;
       }
       // Cutter: screen by screen, shoulder to shoulder, then his exit.
       let target: Vec2;
@@ -390,7 +417,7 @@ register({
       const exitKind = exitOf(S, nav, !!P.data.loose);
       const exit = mir(S.exits[exitKind], s);
       const screens = S.screens.map((p) => mir(p, s));
-      const scrIds = [P.roles.SCR, P.roles.SCR2].filter(Boolean) as string[];
+      const scrIds = ([P.roles.SCR, P.roles.SCR2].filter(Boolean) as string[]).slice(0, S.screens.length);
       if (H !== cut) c.O(cut, I(exit, { key: `os-${exitKind}`, vars: { screener: name(w, P.roles.SCR), man: P.droles.CD ? name(w, P.droles.CD) : '' } }, 'sprint', 'ball'));
       scrIds.forEach((id, i) => screenerAfter(c, id, exitKind, i === scrIds.length - 1));
       defend(c, screens, exit, exitKind);
@@ -461,6 +488,13 @@ register({
       const cut = P.roles.CUT;
       const passToCut = w.ball.mode === 'pass' && w.ball.to === cut;
       if (H !== cut && !passToCut && c.el < 0.9) c.O(cut, I(exit, { key: `os-${exitKind}`, vars: { screener: name(w, P.roles.SCR), man: P.droles.CD ? name(w, P.droles.CD) : '' } }, 'run', 'ball'));
+      if (S.handoff && w.ball.mode !== 'shot') {
+        // The big who handed it off rolls to the rim, like a screener.
+        const big = P.roles.PASSER;
+        if (H !== big) c.O(big, I(V(clamp(posA(w, big).x * 0.25, -0.9, 0.9), 1.9), { key: 'pnr-roll', vars: { handler: name(w, cut) } }, 'sprint', 'ball'));
+        if (c.el > 1.5) c.end();
+        return;
+      }
       if (c.el > 0.9 || w.ball.mode === 'shot' || H === cut) c.end();
     },
   },
@@ -470,7 +504,7 @@ register({
     const S = SPECS[P.variant];
     const s = P.side;
     // Everyone not in the action spaces away from it: weak corner first, then the weak wing.
-    const actionSide = Math.sign(mir(S.exits.straight, s).x || mir(S.screens[0], s).x || s) || s;
+    const actionSide = Math.sign(mir(S.exits.straight, s).x || (S.screens[0] ? mir(S.screens[0], s).x : 0) || s) || s;
     const spots = [V(-actionSide * 6.7, 1.3), V(-actionSide * 5.3, 6.4), V(actionSide * 6.7, 1.3)];
     const others = w.agents.filter((x) => x.side === w.offense && !Object.values(P.roles).includes(x.id)).map((x) => x.id);
     const k = others.indexOf(a.id);
@@ -495,7 +529,7 @@ function resolveNav(c: Ctx) {
   else {
     const screenQ = clamp((scr.def.heightCm - 195) / 25) * 0.55 + (scr.def.attrs.interiorD / 100) * 0.45;
     const navQ = (cd.def.attrs.perimeterD / 100) * 0.55 + (cd.def.attrs.speed / 100) * 0.45;
-    const pStuck = clamp(0.2 + screenQ * 0.3 - navQ * 0.26 - (brain(w, cd).disc - 0.7) * 0.4 + (SPECS[P.variant].screens.length > 1 ? 0.1 : 0), 0.06, 0.6);
+    const pStuck = !SPECS[P.variant].screens.length ? 0 : clamp(0.2 + screenQ * 0.3 - navQ * 0.26 - (brain(w, cd).disc - 0.7) * 0.4 + (SPECS[P.variant].screens.length > 1 ? 0.1 : 0), 0.06, 0.6);
     if (w.rand() < pStuck) nav = 'stuck';
     // A shooter is trailed; a non-shooter is played under. Sometimes the defender cheats under anyway.
     else nav = cut.def.attrs.three >= 72 ? (w.rand() < 0.22 ? 'gap' : 'trail') : 'gap';
@@ -543,11 +577,12 @@ function defend(c: Ctx, screens: Vec2[], exit: Vec2, exitKind: Exit) {
   const navT = w.t - Number(P.data.navAt ?? w.t);
   const cv = w.byId[cut].vel;
   const dir = norm(w.attack === 'near' ? cv : { x: -cv.x, z: -cv.z });
-  const last = screens[screens.length - 1];
+  const last = screens[screens.length - 1] ?? cp;
+  const first = screens[0] ?? cp;
   if (cd) {
     if (!nav) {
       // Before the screen: on his hip, between him and the rim (top lock: on the high side).
-      if (P.coverage === 'toplock') c.D(cd, I(toward(cp, screens[0], 0.8), { key: 'os-toplock', vars: { man: name(w, cut) } }, 'run'));
+      if (P.coverage === 'toplock') c.D(cd, I(toward(cp, screens[0] ?? posA(w, P.roles.PASSER), 0.8), { key: 'os-toplock', vars: { man: name(w, cut) } }, 'run'));
       else c.D(cd, I(toward(cp, RIM, 0.9), { key: 'os-lock', vars: { man: name(w, cut) } }, 'run'));
     } else if (nav === 'trail') c.D(cd, I(add(cp, dir, P.data.loose ? -1.6 : -0.85), { key: 'os-trail', vars: { man: name(w, cut) } }, 'sprint'));
     else if (nav === 'gap') {
@@ -556,7 +591,7 @@ function defend(c: Ctx, screens: Vec2[], exit: Vec2, exitKind: Exit) {
       const meet = toward(exit, RIM, 0.9);
       c.D(cd, I(navT < 0.45 ? under : meet, { key: 'os-gap', vars: { man: name(w, cut) } }, 'sprint'));
     } else if (nav === 'stuck') {
-      if (navT < 0.85) c.D(cd, I(add(screens[0], norm(sub(posA(w, cd), screens[0])), 0.6), { key: 'os-stuck', vars: { screener: name(w, P.roles.SCR) } }, 'walk'));
+      if (navT < 0.85) c.D(cd, I(add(first, norm(sub(posA(w, cd), first)), 0.6), { key: 'os-stuck', vars: { screener: name(w, P.roles.SCR) } }, 'walk'));
       else c.D(cd, I(toward(cp, RIM, 0.8), { key: 'os-chase', vars: { man: name(w, cut) } }, 'sprint'));
     } else if (nav === 'toplock') {
       // Denied the screen, beaten behind: chase from the high side.

@@ -132,6 +132,11 @@ const ACTION_NAMES: Record<OffAction, Bi> = {
   auto: { en: 'Read and react', fr: 'Lecture et réaction' },
   highPnR: { en: 'High pick-and-roll', fr: 'Pick-and-roll axial' },
   sidePnR: { en: 'Side pick-and-roll', fr: 'Pick-and-roll latéral' },
+  hornsTwist: { en: 'Horns twist', fr: 'Horns twist' },
+  hornsFlare: { en: 'Horns flare', fr: 'Horns flare' },
+  ram: { en: 'Ram screen into pick-and-roll', fr: 'Écran ram puis pick-and-roll' },
+  drag: { en: 'Drag screen (early offense)', fr: 'Écran drag (attaque rapide)' },
+  doubleDrag: { en: 'Double drag', fr: 'Double drag' },
   ucla: { en: 'UCLA cut', fr: 'Coupe UCLA' },
   zipper: { en: 'Zipper cut', fr: 'Coupe zipper' },
   iverson: { en: 'Iverson cut', fr: 'Coupe Iverson' },
@@ -190,13 +195,13 @@ function chooseAuto(w: World, H: string): OffAction {
 function startAction(w: World, id: OffAction, H: string) {
   const B = ob(w);
   if (id === 'auto') id = chooseAuto(w, H);
-  const PNR: Partial<Record<OffAction, string>> = { highPnR: 'high', sidePnR: 'side', pop: 'pop', slip: 'slip', emptyPnR: 'empty' };
+  const PNR: Partial<Record<OffAction, string>> = { highPnR: w.cfg.teams[w.offense].offense === 'horns' ? 'horns' : 'high', sidePnR: 'side', pop: 'pop', slip: 'slip', emptyPnR: 'empty', spain: 'spain', hornsTwist: 'twist', ram: 'ram', drag: 'drag', doubleDrag: 'doubleDrag' };
   if (PNR[id] && startPlay(w, 'ballscreen', PNR[id]!, H)) {
     B.actionsRun = (B.actionsRun ?? 0) + 1;
     w.phase = 'action';
     return;
   }
-  const OFFS: OffAction[] = ['pindown', 'flare', 'stagger', 'backscreen', 'ucla', 'zipper', 'iverson', 'floppy', 'elevator', 'hammer', 'chicago'];
+  const OFFS: OffAction[] = ['pindown', 'flare', 'stagger', 'backscreen', 'ucla', 'zipper', 'iverson', 'floppy', 'elevator', 'hammer', 'chicago', 'dho', 'hornsFlare'];
   if (OFFS.includes(id) && startPlay(w, 'offscreen', id, H)) {
     B.actionsRun = (B.actionsRun ?? 0) + 1;
     w.phase = 'action';
@@ -1117,11 +1122,23 @@ function advance(w: World, r: Recorder, offs: Agent[], H: string | null) {
       }
       go(w, ha, target, 'move', { key: 'push' }, 'run');
     }
+    // Drag screen: the trailing big screens for the ball as it crosses half court.
+    {
+      const act = w.cfg.teams[w.offense].action;
+      const big = w.byId[H].def.pos === 'C' || w.byId[H].def.pos === 'PF';
+      if ((act === 'drag' || act === 'doubleDrag') && !big && hp.z < 11.5 && !playOf(w) && startPlay(w, 'ballscreen', act, H)) {
+        B.actionsRun = (B.actionsRun ?? 0) + 1;
+        w.phase = 'action';
+        return;
+      }
+    }
     // Into the half-court offense once the defense is back.
     const defBack = w.agents.filter((d) => d.side !== w.offense && posA(w, d.id).z < hp.z + 1).length;
     if ((hp.z < 10.5 && defBack >= 4) || w.t - (B.started ?? w.t) > 7) {
       w.phase = 'set';
-      B.setAt = w.t;
+      const act = w.cfg.teams[w.offense].action;
+      // A drag screen is set in the flow of the break: no waiting for everyone to be in place.
+      B.setAt = act === 'drag' || act === 'doubleDrag' ? w.t - 3 : w.t;
       assignSlots(w);
     }
   }

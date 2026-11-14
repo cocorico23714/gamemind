@@ -43,8 +43,8 @@ test('every quiz level produces answerable questions with four distinct options'
   }
 });
 
-test('3D demonstrations point at real concepts and cover at least 40% of the library', () => {
+test('3D demonstrations point at real concepts and cover at least 60% of the library', () => {
   for (const id of DEMO_IDS) expect(CONCEPT_BY_ID[id], id).toBeDefined();
   const with3d = CONCEPTS.filter((c) => demoFor(c.id) || scenariosFor(c.id).length > 0).length;
-  expect(with3d / CONCEPTS.length).toBeGreaterThan(0.4);
+  expect(with3d / CONCEPTS.length).toBeGreaterThan(0.6);
 });
