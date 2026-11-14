@@ -150,3 +150,39 @@ describe('basketball brain: pick-and-roll and reads', () => {
     expect(m.result).toBeDefined();
   });
 });
+
+describe('basketball brain: off-ball screens', () => {
+  const ACTS: OffAction[] = ['pindown', 'flare', 'backscreen', 'ucla', 'stagger', 'zipper', 'iverson', 'floppy', 'elevator', 'hammer', 'chicago'];
+  it.each(ACTS)('%s runs cleanly: screen set, cutter comes off it, nobody overlaps', (a) => {
+    for (let i = 0; i < 4; i++) {
+      const p = sim({ action: a, seed: `os-${a}-${i}` }).next();
+      expect(p.result).toBeDefined();
+      expect(auditClip(p.clip).overlaps.length).toBe(0);
+      if (p.result?.kind === 'turnover') continue; // a stolen first pass ends the play early
+      const keys = tasksOf(p, OFF_IDS);
+      expect(keys).toContain('os-set-screen');
+      expect(keys.some((k) => ['os-curl', 'os-fade', 'os-straight', 'os-backdoor'].includes(k))).toBe(true);
+    }
+  });
+
+  it('the cutter reads his defender: denied on top means back door, a switch means the defenders trade', () => {
+    const deny = tasksOf(sim({ action: 'pindown', defense: 'pressure', seed: 'tl1' }).next(), [...OFF_IDS, ...DEF_IDS]);
+    expect(deny).toContain('os-toplock');
+    expect(deny).toContain('os-backdoor');
+    const sw = tasksOf(sim({ action: 'stagger', defense: 'switch', seed: 'sw1' }).next(), DEF_IDS);
+    expect(sw).toContain('switch');
+  });
+
+  it('a curl is bumped by the screener’s defender and the screener pops', () => {
+    let seen = 0;
+    for (let i = 0; i < 12; i++) {
+      const keys = tasksOf(sim({ action: 'pindown', seed: `cb${i}` }).next(), [...OFF_IDS, ...DEF_IDS]);
+      if (keys.includes('os-curl')) {
+        expect(keys).toContain('os-bump-curl');
+        expect(keys).toContain('os-pop');
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});

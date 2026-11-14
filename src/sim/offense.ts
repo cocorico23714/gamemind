@@ -132,6 +132,13 @@ const ACTION_NAMES: Record<OffAction, Bi> = {
   auto: { en: 'Read and react', fr: 'Lecture et réaction' },
   highPnR: { en: 'High pick-and-roll', fr: 'Pick-and-roll axial' },
   sidePnR: { en: 'Side pick-and-roll', fr: 'Pick-and-roll latéral' },
+  ucla: { en: 'UCLA cut', fr: 'Coupe UCLA' },
+  zipper: { en: 'Zipper cut', fr: 'Coupe zipper' },
+  iverson: { en: 'Iverson cut', fr: 'Coupe Iverson' },
+  floppy: { en: 'Floppy', fr: 'Floppy' },
+  elevator: { en: 'Elevator screen', fr: 'Écran ascenseur' },
+  hammer: { en: 'Hammer', fr: 'Hammer' },
+  chicago: { en: 'Chicago (pin-down into handoff)', fr: 'Chicago (pin-down puis main à main)' },
   emptyPnR: { en: 'Empty-side pick-and-roll', fr: 'Pick-and-roll côté vide' },
   pop: { en: 'Pick-and-pop', fr: 'Pick-and-pop' },
   slip: { en: 'Pick-and-slip', fr: 'Pick-and-slip' },
@@ -185,6 +192,12 @@ function startAction(w: World, id: OffAction, H: string) {
   if (id === 'auto') id = chooseAuto(w, H);
   const PNR: Partial<Record<OffAction, string>> = { highPnR: 'high', sidePnR: 'side', pop: 'pop', slip: 'slip', emptyPnR: 'empty' };
   if (PNR[id] && startPlay(w, 'ballscreen', PNR[id]!, H)) {
+    B.actionsRun = (B.actionsRun ?? 0) + 1;
+    w.phase = 'action';
+    return;
+  }
+  const OFFS: OffAction[] = ['pindown', 'flare', 'stagger', 'backscreen', 'ucla', 'zipper', 'iverson', 'floppy', 'elevator', 'hammer', 'chicago'];
+  if (OFFS.includes(id) && startPlay(w, 'offscreen', id, H)) {
     B.actionsRun = (B.actionsRun ?? 0) + 1;
     w.phase = 'action';
     return;

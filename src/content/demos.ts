@@ -76,6 +76,20 @@ const RECIPES = {
   hesi: R('5out', 'topDrive', 'man', 'set', 'He slows as if he were stopping; when the defender stands up, he bursts past him.', 'Il ralentit comme pour s’arrêter ; quand le défenseur se redresse, il accélère et passe.', ['hesitation']),
   sizeUp: R('5out', 'wingDrive', 'man', 'set', 'Before he attacks, the ball handler sizes up his defender: between the legs, behind the back, then the first step.', 'Avant d’attaquer, le porteur jauge son défenseur : entre les jambes, dans le dos, puis le premier pas.'),
   putback: R('5out', 'cornerDrive', 'drop', 'set', 'A miss, an offensive rebound with nobody boxing him out, and straight back up.', 'Un tir raté, un rebond offensif sans défenseur au contact, et il remonte aussitôt.', ['finish-putback'], 'middle'),
+  curl: R('5out', 'pindown', 'man', 'set', 'The defender chases the shooter over the screen, so the shooter turns tight around it and curls to the rim. The screener steps out.', 'Le défenseur poursuit le tireur par-dessus l’écran : le tireur tourne serré autour et part en courbe vers le cercle. Le poseur s’écarte.', ['os-curl']),
+  fade: R('5out', 'pindown', 'man', 'set', 'The defender goes under the screen to meet the shooter, so the shooter stops and slides away to the corner.', 'Le défenseur passe sous l’écran pour retrouver le tireur : le tireur s’arrête et s’écarte vers le corner.', ['os-fade']),
+  trail: R('5out', 'pindown', 'man', 'set', 'Watch the shooter’s defender: he stays on his hip and follows him over the screen.', 'Regardez le défenseur du tireur : il reste sur sa hanche et le suit par-dessus l’écran.', ['os-trail']),
+  under: R('5out', 'stagger', 'man', 'set', 'Watch the cutter’s defender take the short way under the screen to meet him on the other side.', 'Regardez le défenseur du coupeur prendre le chemin court sous l’écran pour le retrouver de l’autre côté.', ['os-gap']),
+  topLock: R('5out', 'pindown', 'pressure', 'set', 'The defender stands on the high side to stop the shooter from using the screen. The shooter cuts behind him: back door.', 'Le défenseur se place côté haut pour empêcher le tireur d’utiliser l’écran. Le tireur coupe dans son dos : backdoor.', ['os-toplock', 'os-backdoor']),
+  bump: R('5out', 'stagger', 'man', 'set', 'As the shooter curls, the screener’s defender steps into his path for a moment, then goes back to his own man.', 'Quand le tireur part en courbe, le défenseur du poseur se met un instant sur sa route, puis revient sur son joueur.', ['os-bump-curl']),
+  vcut: R('5out', 'pindown', 'man', 'set', 'Before the screen, the shooter first walks his defender toward the baseline, then changes direction and comes off the screen.', 'Avant l’écran, le tireur emmène d’abord son défenseur vers la ligne de fond, puis change de direction et sort de l’écran.', ['os-setup-cut', 'os-run']),
+  zipper: R('5out', 'zipper', 'man', 'set', 'From the block, the guard cuts straight up the lane off a down screen and catches at the top.', 'Depuis le bloc, l’arrière monte tout droit dans la raquette sur un écran vers le bas et reçoit en tête.', ['os-run']),
+  iverson: R('5out', 'iverson', 'man', 'set', 'The shooter runs from one wing to the other over two screens set at the elbows.', 'Le tireur traverse d’une aile à l’autre par-dessus deux écrans posés aux coudes.', ['os-run']),
+  ucla: R('5out', 'ucla', 'man', 'set', 'The guard passes to the wing, then cuts to the rim off a screen at the high post.', 'Le meneur passe à l’aile, puis coupe vers le cercle sur un écran au poste haut.', ['os-run']),
+  floppy: R('5out', 'floppy', 'man', 'set', 'The shooter starts under the rim and comes off a screen at the block, reading his defender.', 'Le tireur part de sous le cercle et sort d’un écran au bloc en lisant son défenseur.', ['os-run']),
+  elevator: R('5out', 'elevator', 'man', 'set', 'The shooter runs between two screeners, who step together behind him like closing doors.', 'Le tireur passe entre deux poseurs, qui se rapprochent derrière lui comme des portes qui se ferment.', ['os-doors']),
+  hammer: R('5out', 'hammer', 'man', 'set', 'One player drives the baseline. On the other side, a screen sends a shooter to the corner for the pass along the baseline.', 'Un joueur pénètre ligne de fond. De l’autre côté, un écran envoie un tireur dans le corner pour la passe le long de la ligne de fond.', ['os-baseline-drive']),
+  chicago: R('5out', 'chicago', 'man', 'set', 'A pin-down frees the shooter, who runs straight into a handoff from the big: two screens in a row.', 'Un pin-down libère le tireur, qui enchaîne sur un main à main avec l’intérieur : deux écrans de suite.', ['os-handoff']),
 } satisfies Record<string, Demo>;
 
 type Key = keyof typeof RECIPES;
@@ -88,12 +102,14 @@ const MAP: Record<string, Key> = {
   'attack-the-closeout': 'wingDrive', 'retreat-dribble': 'pnrBlitz', 'pull-up-jumper': 'pnrDrop', 'catch-and-shoot': 'wingDrive', layup: 'layup',
   'outlet-pass': 'outlet', 'pitch-ahead-pass': 'outlet', 'entry-pass': 'post', 'kick-out-pass': 'cornerDrive', 'drive-and-kick': 'wingDrive', 'extra-pass': 'topDrive', 'ball-reversal': 'zone23',
   'eight-second-rule': 'press', 'illegal-screen': 'pnrDrop',
+  'curl-cuts': 'curl', 'fade-cuts': 'fade', 'flare-cuts': 'flare', 'v-cuts': 'vcut', 'lock-and-trail': 'trail', 'top-lock': 'topLock', 'going-under': 'under', 'bump-the-cutter': 'bump',
+  'zipper-cut': 'zipper', 'iverson-cut': 'iverson', 'ucla-cut': 'ucla', 'floppy-action': 'floppy', 'elevator-screen': 'elevator', 'hammer-action': 'hammer', 'chicago-action': 'chicago', 'zoom-action': 'chicago',
   'reverse-layup': 'reverse', 'euro-step': 'euro', floater: 'floater', dunk: 'dunk', 'alley-oop': 'oop', 'lob-pass': 'oop', 'step-back': 'stepback', crossover: 'cross', 'spin-move': 'spin',
   'between-the-legs': 'sizeUp', 'behind-the-back': 'sizeUp', hesitation: 'hesi', 'put-back': 'putback', shooting: 'wingDrive', dribbling: 'sizeUp', passing: 'zone23', 'weak-side-rebound': 'glass',
   // offensive fundamentals
   screens: 'pnrDrop', 'on-ball-screens': 'pnrHedge', 'off-ball-screens': 'pindown', 'flare-screens': 'flare', 'down-screens': 'pindown', 'pin-down-screens': 'pindown', 'back-screens': 'backscreen',
   'stagger-screens': 'stagger', 'slip-screens': 'pnrSlip', dho: 'dho', 'give-and-go': 'giveGo', isolation: 'iso', 'pick-and-roll': 'pnrDrop', 'pick-and-pop': 'pnrPop', 'post-ups': 'post',
-  'offensive-rebounding': 'glass', 'backdoor-cuts': 'deny', 'basket-cut': 'giveGo', lift: 'baselineDrive', drift: 'topDrive', shake: 'pnrHedge', 'fill-behind': 'wingDrive', 'post-seal': 'pnrSwitch',
+  'offensive-rebounding': 'glass', 'backdoor-cuts': 'topLock', 'basket-cut': 'giveGo', lift: 'baselineDrive', drift: 'topDrive', shake: 'pnrHedge', 'fill-behind': 'wingDrive', 'post-seal': 'pnrSwitch',
   // defensive fundamentals
   'on-ball-defense': 'iso', 'defensive-stance': 'iso', closeouts: 'wingDrive', 'off-ball-defense': 'fiveOut', 'help-defense': 'cornerDrive', 'weak-side-help': 'baselineDrive', 'help-and-recover': 'wingDrive',
   'defensive-rotations': 'cornerDrive', tagging: 'pnrTag', 'boxing-out': 'glass', 'screen-navigation': 'pnrDrop', switching: 'pnrSwitch', hedging: 'pnrHedge', 'drop-coverage': 'pnrDrop', blitzing: 'pnrBlitz',
