@@ -7,6 +7,7 @@ import { COURT } from '@/engine/court';
 import type { Clip, Vec2 } from '@/engine/types';
 import '@/brain/concepts/ballscreen';
 import '@/brain/concepts/offscreen';
+import '@/brain/concepts/postup';
 import { exploreOf, setExplore } from '@/brain/decide';
 import type { Decision } from '@/brain/play';
 import {

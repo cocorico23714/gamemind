@@ -73,3 +73,6 @@ if (typeof window !== 'undefined') {
     else if (r.view.kind === 'tab' && r.tab !== cur.tab) useNav.setState({ tab: r.tab, view: { kind: 'tab' }, stack: [] });
   });
 }
+
+// Debug: with ?debug in the address, screens can be opened from the browser console.
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __nav: typeof useNav }).__nav = useNav;

@@ -42,7 +42,7 @@ const START_NAMES: Record<StartKind, { en: string; fr: string }> = {
   madeBasket: { en: 'After a made basket (inbound)', fr: 'Après un panier (remise en jeu)' },
   steal: { en: 'After a steal', fr: 'Après une interception' },
 };
-const OFF_ACTIONS: OffAction[] = ['auto', 'highPnR', 'sidePnR', 'emptyPnR', 'pop', 'slip', 'spain', 'hornsTwist', 'hornsFlare', 'ram', 'drag', 'doubleDrag', 'dho', 'pindown', 'stagger', 'flare', 'backscreen', 'ucla', 'zipper', 'iverson', 'floppy', 'elevator', 'hammer', 'chicago', 'iso', 'post', 'giveGo', 'cornerDrive', 'wingDrive', 'topDrive', 'baselineDrive'];
+const OFF_ACTIONS: OffAction[] = ['auto', 'highPnR', 'sidePnR', 'emptyPnR', 'pop', 'slip', 'spain', 'hornsTwist', 'hornsFlare', 'ram', 'drag', 'doubleDrag', 'dho', 'pindown', 'stagger', 'flare', 'backscreen', 'ucla', 'zipper', 'iverson', 'floppy', 'elevator', 'hammer', 'chicago', 'iso', 'post', 'postSplit', 'duckIn', 'giveGo', 'cornerDrive', 'wingDrive', 'topDrive', 'baselineDrive'];
 
 interface Setup {
   offense: OffSystem;

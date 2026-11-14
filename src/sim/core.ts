@@ -40,6 +40,8 @@ export type OffAction =
   | 'pindown'
   | 'flare'
   | 'ucla'
+  | 'postSplit'
+  | 'duckIn'
   | 'hornsTwist'
   | 'hornsFlare'
   | 'ram'

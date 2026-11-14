@@ -1,3 +1,4 @@
+import { demoFor } from '@/content/demos';
 import { ConceptDemo } from '@/features/library/ConceptDemo';
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
@@ -137,6 +138,8 @@ function Quiz({ l, onBack }: { l: LevelDef; onBack: () => void }) {
   const qs = useMemo(() => questionsForLevel(l, attempt), [l, attempt]);
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
+  // Which option's 3D demonstration is open.
+  const [preview, setPreview] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [correct, setCorrect] = useState(0);
   const [finished, setFinished] = useState(false);
@@ -159,9 +162,11 @@ function Quiz({ l, onBack }: { l: LevelDef; onBack: () => void }) {
     setI(i + 1);
     setPicked(null);
     setChecked(false);
+    setPreview(null);
   };
   const retry = () => {
     setAttempt((a) => a + 1);
+    setPreview(null);
     setI(0);
     setPicked(null);
     setChecked(false);
@@ -207,22 +212,41 @@ function Quiz({ l, onBack }: { l: LevelDef; onBack: () => void }) {
           else if (checked && isPick) cls = 'border-poor bg-poor/10';
           else if (isPick) cls = 'border-ink bg-panel';
           return (
-            <button
-              key={o.id}
-              role="radio"
-              aria-checked={isPick}
-              disabled={checked}
-              onClick={() => setPicked(o.id)}
-              className={`flex w-full items-start gap-3 rounded-md border px-4 py-3 text-left text-[15px] leading-snug transition-colors ${cls}`}
-            >
-              <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isPick ? 'border-ink bg-ink text-board' : 'border-line'}`}>
-                {checked && isAns ? <ICheck size={13} /> : checked && isPick ? <IClose size={12} /> : null}
-              </span>
-              <span>{tr(o.text)}</span>
-            </button>
+            <div key={o.id} className="flex items-stretch gap-2">
+              <button
+                role="radio"
+                aria-checked={isPick}
+                disabled={checked}
+                onClick={() => setPicked(o.id)}
+                className={`flex min-w-0 flex-1 items-start gap-3 rounded-md border px-4 py-3 text-left text-[15px] leading-snug transition-colors ${cls}`}
+              >
+                <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isPick ? 'border-ink bg-ink text-board' : 'border-line'}`}>
+                  {checked && isAns ? <ICheck size={13} /> : checked && isPick ? <IClose size={12} /> : null}
+                </span>
+                <span>{tr(o.text)}</span>
+              </button>
+              {demoFor(o.id) && (
+                <button
+                  onClick={() => setPreview(preview === o.id ? null : o.id)}
+                  aria-label={tr({ en: 'Watch this option in 3D', fr: 'Voir cette option en 3D' })}
+                  aria-pressed={preview === o.id}
+                  className={`flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border font-mono text-[11px] font-semibold transition-colors ${preview === o.id ? 'border-clock bg-clock/15 text-ink' : 'border-line bg-panel text-mute hover:border-ink/40 hover:text-ink'}`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  3D
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
+      {preview && (
+        <div className="mt-4">
+          <ConceptDemo key={preview} conceptId={preview} autoPlay title={`${tr({ en: 'Option', fr: 'Option' })} ${q.options.findIndex((o) => o.id === preview) + 1} · 3D`} />
+        </div>
+      )}
       {checked && (
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-5 border-l-2 pl-4" style={{ borderColor: picked === q.answer ? 'rgb(var(--g-excellent))' : 'rgb(var(--g-poor))' }}>
           <div className={`text-[15px] font-semibold ${picked === q.answer ? 'text-excellent' : 'text-poor'}`}>{picked === q.answer ? t('level.correct') : t('level.incorrect')}</div>

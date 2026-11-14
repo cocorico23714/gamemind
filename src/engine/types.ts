@@ -192,7 +192,10 @@ export type Anim =
   | 'hesi'
   | 'btl'
   | 'btb'
-  | 'rebound';
+  | 'rebound'
+  | 'dropstep'
+  | 'hook'
+  | 'upunder';
 
 export interface Key {
   t: number;

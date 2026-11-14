@@ -137,6 +137,8 @@ const ACTION_NAMES: Record<OffAction, Bi> = {
   ram: { en: 'Ram screen into pick-and-roll', fr: 'Écran ram puis pick-and-roll' },
   drag: { en: 'Drag screen (early offense)', fr: 'Écran drag (attaque rapide)' },
   doubleDrag: { en: 'Double drag', fr: 'Double drag' },
+  postSplit: { en: 'Post split', fr: 'Split au poste' },
+  duckIn: { en: 'Duck-in', fr: 'Duck-in' },
   ucla: { en: 'UCLA cut', fr: 'Coupe UCLA' },
   zipper: { en: 'Zipper cut', fr: 'Coupe zipper' },
   iverson: { en: 'Iverson cut', fr: 'Coupe Iverson' },
@@ -197,6 +199,12 @@ function startAction(w: World, id: OffAction, H: string) {
   if (id === 'auto') id = chooseAuto(w, H);
   const PNR: Partial<Record<OffAction, string>> = { highPnR: w.cfg.teams[w.offense].offense === 'horns' ? 'horns' : 'high', sidePnR: 'side', pop: 'pop', slip: 'slip', emptyPnR: 'empty', spain: 'spain', hornsTwist: 'twist', ram: 'ram', drag: 'drag', doubleDrag: 'doubleDrag' };
   if (PNR[id] && startPlay(w, 'ballscreen', PNR[id]!, H)) {
+    B.actionsRun = (B.actionsRun ?? 0) + 1;
+    w.phase = 'action';
+    return;
+  }
+  const POSTS: Partial<Record<OffAction, string>> = { post: 'post', postSplit: 'split', duckIn: 'duckin' };
+  if (POSTS[id] && startPlay(w, 'postup', POSTS[id]!, H)) {
     B.actionsRun = (B.actionsRun ?? 0) + 1;
     w.phase = 'action';
     return;

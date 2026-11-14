@@ -52,7 +52,7 @@ export function demoPossession(conceptId: string, demo: Demo, n: number): Posses
   return last!;
 }
 
-export function ConceptDemo({ conceptId }: { conceptId: string }) {
+export function ConceptDemo({ conceptId, autoPlay = false, title }: { conceptId: string; autoPlay?: boolean; title?: string }) {
   const { tr } = useT();
   const demo = useMemo(() => demoFor(conceptId), [conceptId]);
   const [poss, setPoss] = useState<Possession | null>(null);
@@ -96,13 +96,24 @@ export function ConceptDemo({ conceptId }: { conceptId: string }) {
     usePlayback.getState().load(poss.clip, true);
   };
 
+  // Quiz previews start playing as soon as they open.
+  const started = useRef(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (autoPlay && demo && !started.current) {
+      started.current = true;
+      play(0);
+      window.setTimeout(() => box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
+    }
+  }, [autoPlay, demo, play]);
+
   if (!demo) return null;
   const line = poss ? [...poss.clip.log].reverse().find((l) => l.t <= tt + 0.01) : null;
 
   return (
-    <div className="overflow-hidden rounded border border-ink/10 bg-[#0b0e14] text-white">
+    <div ref={box} className="overflow-hidden rounded border border-ink/10 bg-[#0b0e14] text-white">
       <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-        <div className="font-mono text-[11px] uppercase tracking-wider text-[#f2b33d]">{tr({ en: 'Watch it in 3D', fr: 'À voir en 3D' })}</div>
+        <div className="font-mono text-[11px] uppercase tracking-wider text-[#f2b33d]">{title ?? tr({ en: 'Watch it in 3D', fr: 'À voir en 3D' })}</div>
         {poss && (
           <button onClick={() => open({ kind: 'sim' })} className="text-[12px] text-white/60 underline-offset-2 hover:text-white hover:underline">
             {tr({ en: 'Open the simulator', fr: 'Ouvrir le simulateur' })}

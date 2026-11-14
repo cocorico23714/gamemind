@@ -462,6 +462,89 @@ export function poseFor(f: PlayerFrame, cyc: number, clock: number, hasBall: boo
       p.hipRz = 0.22;
       break;
     }
+    case 'dropstep': {
+      // Long step around the defender with a half turn to the rim, then up off both feet.
+      const u = Math.min(1, f.since / 0.95);
+      if (u < 0.5) {
+        const k = u / 0.5;
+        p.yaw = Math.PI * 0.75 * k;
+        p.crouch = 0.2;
+        p.lean = 0.2;
+        p.hipLx = -0.9 * Math.sin(k * Math.PI);
+        p.hipLz = -0.45 * Math.sin(k * Math.PI);
+        p.kneeL = 0.5;
+        p.kneeR = 0.9;
+        p.shRx = p.shLx = -1.2;
+        p.elR = p.elL = -1.7;
+      } else {
+        const v = (u - 0.5) / 0.5;
+        p.yaw = Math.PI * 0.75;
+        p.jump = Math.sin(v * Math.PI) * 0.36;
+        p.shRx = -3.05;
+        p.shLx = -2.6;
+        p.elR = -0.9 * (1 - Math.min(1, v * 1.8)) - 0.05;
+        p.elL = -0.7;
+        p.wrR = v > 0.5 ? 0.9 : 0;
+        p.kneeL = p.kneeR = 0.2 + 0.4 * Math.sin(v * Math.PI);
+      }
+      break;
+    }
+    case 'hook': {
+      // Shoulder to the defender, the far arm sweeps the ball over the head.
+      const u = Math.min(1, f.since / 0.85);
+      const lift = Math.max(0, (u - 0.25) / 0.75);
+      p.yaw = Math.PI * 0.5 * Math.min(1, u / 0.3);
+      p.jump = Math.sin(lift * Math.PI) * 0.24;
+      p.lean = -0.05;
+      p.sway = 0.1;
+      p.shRx = -1.4 - 1.7 * Math.min(1, lift * 1.5);
+      p.shRz = 0.75 * (1 - Math.min(1, lift * 1.5)) + 0.25;
+      p.elR = -0.5 * (1 - Math.min(1, lift * 1.6)) - 0.05;
+      p.wrR = lift > 0.45 ? 1.2 : 0.2;
+      p.shLx = -1.3;
+      p.shLz = -0.7;
+      p.elL = -1.3;
+      p.hipRx = -0.7 * Math.sin(lift * Math.PI);
+      p.kneeR = 0.9 * Math.sin(lift * Math.PI) + 0.2;
+      p.kneeL = u < 0.25 ? 0.7 : 0.15;
+      break;
+    }
+    case 'upunder': {
+      // Show the shot, feet on the floor; then a long step under the defender's arms and finish.
+      const u = f.since;
+      if (u < 0.36) {
+        const k = Math.sin((u / 0.36) * Math.PI * 0.5);
+        p.yaw = Math.PI * 0.6;
+        p.shRx = -1.2 - 1.7 * k;
+        p.shLx = -1.2 - 1.3 * k;
+        p.elR = -1.6 + 0.3 * k;
+        p.elL = -1.3;
+        p.kneeL = p.kneeR = 0.35 - 0.25 * k;
+      } else if (u < 0.62) {
+        const k = (u - 0.36) / 0.26;
+        p.yaw = Math.PI * 0.6 + 0.5 * k;
+        p.crouch = 0.24 * Math.sin(k * Math.PI);
+        p.lean = 0.3;
+        p.hipLx = -1.0 * Math.sin(k * Math.PI);
+        p.kneeL = 0.5;
+        p.kneeR = 1.0;
+        p.shRx = p.shLx = -1.0;
+        p.elR = p.elL = -1.7;
+      } else {
+        const v = Math.min(1, (u - 0.62) / 0.5);
+        p.yaw = Math.PI * 0.6 + 0.5;
+        p.jump = Math.sin(v * Math.PI) * 0.3;
+        p.shRx = -1.4 - 1.6 * Math.min(1, v * 1.7);
+        p.elR = -1.2 * (1 - Math.min(1, v * 1.6)) - 0.05;
+        p.wrR = v > 0.5 ? 0.9 : 0.1;
+        p.shLx = -1.1;
+        p.elL = -1.2;
+        p.hipRx = -0.9 * Math.sin(v * Math.PI);
+        p.kneeR = 1.0 * Math.sin(v * Math.PI) + 0.2;
+        p.kneeL = 0.15;
+      }
+      break;
+    }
     case 'contest': {
       const u = Math.min(1, f.since / 0.6);
       p.jump = Math.sin(u * Math.PI) * 0.26;

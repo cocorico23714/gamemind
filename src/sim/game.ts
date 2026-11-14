@@ -140,7 +140,7 @@ export function startPass(w: World, r: Recorder, from: string, to: string, kind:
 
 /* ---------------- shots ---------------- */
 
-export type Finish = 'layup' | 'reverse' | 'euro' | 'dunk' | 'alleyoop' | 'floater' | 'stepback' | 'putback';
+export type Finish = 'layup' | 'reverse' | 'euro' | 'dunk' | 'alleyoop' | 'floater' | 'stepback' | 'putback' | 'dropstep' | 'hook' | 'upunder' | 'faceup';
 
 const FINISH: Record<Finish, { anim: Anim; release: number; en: string; fr: string }> = {
   layup: { anim: 'layup', release: 0.34, en: 'lays it up', fr: 'monte au lay-up' },
@@ -150,10 +150,14 @@ const FINISH: Record<Finish, { anim: Anim; release: number; en: string; fr: stri
   alleyoop: { anim: 'alleyoop', release: 0.16, en: 'catches the lob in the air: alley-oop', fr: 'attrape le lob en l’air : alley-oop' },
   floater: { anim: 'floater', release: 0.3, en: 'floats it over the big', fr: 'tente le floater par-dessus l’intérieur' },
   putback: { anim: 'layup', release: 0.24, en: 'puts the rebound back up', fr: 'remet le rebond au panier' },
+  dropstep: { anim: 'dropstep', release: 0.58, en: 'drop-steps to the baseline and finishes', fr: 'part en drop step ligne de fond et finit' },
+  hook: { anim: 'hook', release: 0.46, en: 'turns into a jump hook', fr: 'se retourne pour un bras roulé' },
+  upunder: { anim: 'upunder', release: 0.86, en: 'fakes, then steps under for the finish', fr: 'feinte, puis passe dessous pour finir' },
+  faceup: { anim: 'shoot', release: 0.5, en: 'faces up and shoots', fr: 'se tourne face au cercle et tire' },
   stepback: { anim: 'stepback', release: 0.56, en: 'steps back for the jumper', fr: 'recule d’un appui pour tirer' },
 };
 
-export function startShot(w: World, r: Recorder, id: string, pullup: boolean, finish?: Finish) {
+export function startShot(w: World, r: Recorder, id: string, pullup: boolean, finish?: Finish, p0?: number) {
   const a = w.byId[id];
   const here = posA(w, id);
   const { space, protector, closest } = spaceAt(w, id);
@@ -166,6 +170,10 @@ export function startShot(w: World, r: Recorder, id: string, pullup: boolean, fi
   if (finish === 'stepback') at = toward(here, RIM, -0.85);
   else if (finish === 'dunk' || finish === 'alleyoop') at = toward(RIM, here, Math.min(0.55, distToRim(here)));
   else if (finish === 'reverse') at = { x: RIM.x - Math.sign(here.x - RIM.x || 1) * 0.55, z: RIM.z - 0.15 };
+  else if (finish === 'dropstep') at = { x: RIM.x + Math.sign(here.x - RIM.x || 1) * 0.75, z: RIM.z + 0.05 };
+  else if (finish === 'upunder') at = toward(RIM, here, Math.min(0.95, distToRim(here)));
+  else if (finish === 'hook') at = { x: here.x * 0.6, z: here.z + 0.25 };
+  else if (finish === 'faceup') at = here;
   else if (finish === 'layup' || finish === 'euro' || finish === 'putback') at = toward(RIM, here, Math.min(1.05, distToRim(here)));
   void velA;
   // The move changes the look he gets.
@@ -174,6 +182,8 @@ export function startShot(w: World, r: Recorder, id: string, pullup: boolean, fi
   let p = makeProb(w, a, judged, space + (finish === 'euro' ? 0.6 : finish === 'stepback' ? 0.8 : finish === 'floater' ? 0.9 : finish === 'reverse' || finish === 'putback' ? 0.3 : 0), pullup || finish === 'stepback', finish === 'reverse' || finish === 'floater' ? protector * 0.5 : protector, closest);
   if (finish === 'dunk') p = Math.max(p, 0.9 - protector * 0.25);
   if (finish === 'alleyoop') p = 0.86 - protector * 0.2;
+  // A move whose odds the play has already worked out (post moves).
+  if (p0 !== undefined) p = clamp(p0, 0.04, 0.9);
   const pts = shotPts(judged);
   const slam = finish === 'dunk' || finish === 'alleyoop';
   const flight = slam ? 0.16 : shotArc(distToRim(at)).flight;
@@ -181,7 +191,7 @@ export function startShot(w: World, r: Recorder, id: string, pullup: boolean, fi
   let blocked: string | undefined;
   if (closest && (k === 'rim' || k === 'floater') && space < 1.0 && finish !== 'alleyoop') {
     const d = w.byId[closest];
-    if (w.rand() < (0.1 * (d.def.attrs.rimProtect / 100) * brain(w, d).contest + 0.02) * (finish === 'euro' || finish === 'reverse' ? 0.5 : 1)) blocked = closest;
+    if (w.rand() < (0.1 * (d.def.attrs.rimProtect / 100) * brain(w, d).contest + 0.02) * (finish === 'euro' || finish === 'reverse' || finish === 'hook' ? 0.5 : finish === 'upunder' ? 0.25 : 1)) blocked = closest;
   }
   const made = !blocked && w.rand() < p;
   w.ball = { mode: 'shot', shooter: id, t0: w.t + release, t1: w.t + release + flight, from: at, made, pts, blocked, rim: RIM };

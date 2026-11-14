@@ -209,3 +209,31 @@ describe('basketball brain: Horns, Spain, ram, drag and handoffs', () => {
     expect(run('5out', 'dho', 'pressure', 'set', ['os-backdoor'])).toBeGreaterThanOrEqual(5);
   });
 });
+
+describe('basketball brain: post play', () => {
+  const keysOf = (action: OffAction, defense: DefSystem, n = 10) => {
+    const all = new Set<string>();
+    for (let i = 0; i < n; i++) {
+      const p = sim({ offense: '4out1in', action, defense, seed: `po-${action}-${defense}-${i}` }).next();
+      expect(auditClip(p.clip).overlaps.length).toBe(0);
+      for (const k of tasksOf(p, [...OFF_IDS, ...DEF_IDS])) all.add(k);
+    }
+    return all;
+  };
+  it('post-up: seal, entry, back-down, and a move chosen from how the defender plays', () => {
+    const k = keysOf('post', 'man', 16);
+    for (const need of ['post-seal', 'post-entry-angle', 'post-behind', 'post-backdown']) expect(k.has(need), need).toBe(true);
+    expect(['finish-dropstep', 'finish-hook', 'finish-upunder', 'finish-faceup'].filter((m) => k.has(m)).length).toBeGreaterThanOrEqual(2);
+    expect(k.has('post-dig') || k.has('post-double')).toBe(true);
+  });
+  it('a pressing defense fronts the post with help behind for the lob', () => {
+    const k = keysOf('post', 'pressure', 4);
+    expect(k.has('post-front')).toBe(true);
+    expect(k.has('post-lob-help')).toBe(true);
+  });
+  it('duck-in and post split run their extra actions', () => {
+    expect(keysOf('duckIn', 'man', 4).has('post-duck-in')).toBe(true);
+    const k = keysOf('postSplit', 'man', 6);
+    expect(k.has('post-split-screen') && k.has('post-split-cut')).toBe(true);
+  });
+});

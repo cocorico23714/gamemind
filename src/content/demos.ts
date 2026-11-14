@@ -42,7 +42,7 @@ const RECIPES = {
   backscreen: R('5out', 'backscreen', 'man', 'set', 'A screen set behind a defender frees a cutter going to the rim.', 'Un écran posé dans le dos d’un défenseur libère un coupeur vers le cercle.'),
   giveGo: R('5out', 'giveGo', 'man', 'set', 'Pass, then cut straight to the rim for the return pass.', 'Passe, puis coupe directe au cercle pour la passe en retour.'),
   iso: R('5out', 'iso', 'man', 'set', 'One against one. Four teammates spread out; the defender must contain alone, with help ready behind.', 'Un contre un. Quatre coéquipiers s’écartent ; le défenseur doit contenir seul, avec l’aide prête derrière.'),
-  post: R('4out1in', 'post', 'man', 'set', 'The ball goes into the post. Watch the entry pass and how the defender plays behind.', 'Le ballon entre au poste. Regardez la passe d’entrée et comment le défenseur joue derrière.'),
+  post: R('4out1in', 'post', 'man', 'set', 'The big seals his defender on the block, the ball goes in, and he backs down to feel where the defender leans.', 'L’intérieur scelle son défenseur au bloc, le ballon entre, et il recule pour sentir où le défenseur s’appuie.', ['post-seal', 'post-backdown']),
   cornerDrive: R('5out', 'cornerDrive', 'man', 'set', 'A drive from the corner along the baseline. The low man comes to help and the next defender rotates behind him.', 'Une pénétration du corner le long de la ligne de fond. Le dernier défenseur vient aider et le suivant tourne derrière lui.', ['help'], 'baseline'),
   wingDrive: R('5out', 'wingDrive', 'man', 'set', 'A drive from the wing. Help comes, the ball goes out to a shooter, and a defender runs at him.', 'Une pénétration depuis l’aile. L’aide arrive, le ballon ressort vers un tireur et un défenseur court vers lui.', ['help']),
   topDrive: R('5out', 'topDrive', 'man', 'set', 'A drive down the middle. The defender at the nail steps in; the wings slide to the corners.', 'Une pénétration dans l’axe. Le défenseur au nail intervient ; les ailiers glissent vers les corners.'),
@@ -115,6 +115,16 @@ const RECIPES = {
   posSF: R('5out', 'auto', 'man', 'set', 'Watch red #7, the small forward: he plays on the wing, big enough to finish inside and quick enough to guard several positions.', 'Regardez le n° 7 rouge, l’ailier : il joue sur l’aile, assez grand pour finir à l’intérieur et assez vif pour défendre plusieurs postes.'),
   posPF: R('5out', 'pop', 'drop', 'set', 'Watch red #21, the power forward: he screens, then steps out to shoot.', 'Regardez le n° 21 rouge, l’ailier fort : il pose l’écran, puis s’écarte pour tirer.', ['pnr-pop']),
   posC: R('5out', 'highPnR', 'hedge', 'set', 'Watch red #34, the center: the tallest player. He screens, rolls to the rim and protects the basket on defense.', 'Regardez le n° 34 rouge, le pivot : le plus grand. Il pose l’écran, roule au cercle et protège le panier en défense.', ['pnr-roll']),
+  postD: R('4out1in', 'post', 'man', 'set', 'Watch the blue defender on the block: behind the post, between him and the rim, leaning on one shoulder to take one side away.', 'Regardez le défenseur bleu au bloc : derrière le poste, entre lui et le cercle, appuyé sur une épaule pour fermer un côté.', ['post-behind', 'post-backdown']),
+  postFront: R('4out1in', 'post', 'pressure', 'set', 'The blue defender stands in front of the post, between him and the ball. Behind, a teammate waits near the rim for the lob.', 'Le défenseur bleu se place devant le poste, entre lui et le ballon. Derrière, un coéquipier attend près du cercle pour le lob.', ['post-front', 'post-lob-help']),
+  postDig: R('4out1in', 'post', 'man', 'set', 'When the big starts to back down, the passer’s defender leaves his man for a moment to swipe at the ball, then runs back.', 'Quand l’intérieur commence à reculer, le défenseur du passeur quitte son joueur un instant pour gêner le ballon, puis repart.', ['post-dig']),
+  dropStep: R('4out1in', 'post', 'man', 'set', 'The defender leans on the big’s high shoulder: a long step to the baseline around him, then the finish.', 'Le défenseur s’appuie sur l’épaule haute de l’intérieur : un grand appui vers la ligne de fond autour de lui, puis la finition.', ['finish-dropstep']),
+  hook: R('4out1in', 'post', 'man', 'set', 'The defender sits on the baseline side: the big turns to the middle and sweeps the ball over his head.', 'Le défenseur tient le côté ligne de fond : l’intérieur se tourne vers l’axe et lâche le ballon par-dessus la tête.', ['finish-hook']),
+  upUnder: R('4out1in', 'duckIn', 'man', 'set', 'The big shows the shot to make the shot blocker rise, then steps under his arms to finish.', 'L’intérieur montre le tir pour faire monter le contreur, puis passe sous ses bras pour finir.', ['finish-upunder']),
+  faceUp: R('4out1in', 'post', 'switch', 'set', 'The defender stays a step off the big, so he turns to face the basket and shoots.', 'Le défenseur reste à un pas de l’intérieur : il se tourne face au panier et tire.', ['finish-faceup']),
+  duckIn: R('4out1in', 'duckIn', 'man', 'set', 'From the weak side, the big steps across his defender into the lane and pins him under the rim for the pass over the top.', 'Depuis le côté faible, l’intérieur passe devant son défenseur dans la raquette et le bloque sous le cercle pour la passe par-dessus.', ['post-duck-in']),
+  postSplit: R('4out1in', 'postSplit', 'man', 'set', 'After the ball goes into the post, the passer screens for a teammate, who cuts past the post to the rim.', 'Après l’entrée au poste, le passeur pose un écran pour un coéquipier, qui coupe près du poste vers le cercle.', ['post-split-screen', 'post-split-cut']),
+  cut45: R('4out1in', 'post', 'man', 'set', 'When the post catches the ball, every defender looks at him. Watch the weak-side wing cut to the rim behind his man.', 'Quand le poste reçoit, tous les défenseurs le regardent. Regardez l’ailier côté faible couper au cercle dans le dos de son joueur.', ['forty-five-cut']),
 } satisfies Record<string, Demo>;
 
 type Key = keyof typeof RECIPES;
@@ -127,6 +137,7 @@ const MAP: Record<string, Key> = {
   'attack-the-closeout': 'wingDrive', 'retreat-dribble': 'pnrBlitz', 'pull-up-jumper': 'pnrDrop', 'catch-and-shoot': 'wingDrive', layup: 'layup',
   'outlet-pass': 'outlet', 'pitch-ahead-pass': 'outlet', 'entry-pass': 'post', 'kick-out-pass': 'cornerDrive', 'drive-and-kick': 'wingDrive', 'extra-pass': 'topDrive', 'ball-reversal': 'zone23',
   'eight-second-rule': 'press', 'illegal-screen': 'pnrDrop',
+  'duck-in': 'duckIn', 'drop-step': 'dropStep', 'jump-hook': 'hook', 'up-and-under': 'upUnder', 'face-up': 'faceUp', 'post-split': 'postSplit', 'fronting-the-post': 'postFront', dig: 'postDig', 'forty-five-cut': 'cut45',
   'court-anatomy': 'geoCourt', paint: 'geoPaint', 'three-point-line': 'geoArc', corner: 'geoCorner', wing: 'geoWing', slot: 'geoSlot', elbow: 'geoElbow', 'high-post': 'geoElbow', block: 'geoBlock', nail: 'geoNail', 'dunker-spot': 'geoDunker',
   'player-positions': 'posAll', 'point-guard': 'posPG', 'shooting-guard': 'posSG', 'small-forward': 'posSF', 'power-forward': 'posPF', center: 'posC',
   'chest-pass': 'zone23', 'bounce-pass': 'topLock', 'force-baseline': 'pnrIce', 'advanced-transition-systems': 'doubleDrag', 'multiple-screen-sequences': 'stagger', 'offensive-counters': 'topLock', 'matchup-manipulation': 'pnrSwitch',
@@ -138,11 +149,11 @@ const MAP: Record<string, Key> = {
   // offensive fundamentals
   screens: 'pnrDrop', 'on-ball-screens': 'pnrHedge', 'off-ball-screens': 'pindown', 'flare-screens': 'flare', 'down-screens': 'pindown', 'pin-down-screens': 'pindown', 'back-screens': 'backscreen',
   'stagger-screens': 'stagger', 'slip-screens': 'pnrSlip', dho: 'handoff', 'give-and-go': 'giveGo', isolation: 'iso', 'pick-and-roll': 'pnrDrop', 'pick-and-pop': 'pnrPop', 'post-ups': 'post',
-  'offensive-rebounding': 'glass', 'backdoor-cuts': 'topLock', 'basket-cut': 'giveGo', lift: 'baselineDrive', drift: 'topDrive', shake: 'pnrHedge', 'fill-behind': 'wingDrive', 'post-seal': 'pnrSwitch',
+  'offensive-rebounding': 'glass', 'backdoor-cuts': 'topLock', 'basket-cut': 'giveGo', lift: 'baselineDrive', drift: 'topDrive', shake: 'pnrHedge', 'fill-behind': 'wingDrive', 'post-seal': 'post',
   // defensive fundamentals
   'on-ball-defense': 'iso', 'defensive-stance': 'iso', closeouts: 'wingDrive', 'off-ball-defense': 'fiveOut', 'help-defense': 'cornerDrive', 'weak-side-help': 'baselineDrive', 'help-and-recover': 'wingDrive',
   'defensive-rotations': 'cornerDrive', tagging: 'pnrTag', 'boxing-out': 'glass', 'screen-navigation': 'pnrDrop', switching: 'pnrSwitch', hedging: 'pnrHedge', 'drop-coverage': 'pnrDrop', blitzing: 'pnrBlitz',
-  trapping: 'pnrBlitz', 'double-teaming': 'pnrBlitz', 'post-defense': 'post', 'transition-defense': 'getBack', 'going-over': 'pnrDrop', 'deep-drop': 'pnrDrop', 'at-the-level': 'pnrHedge',
+  trapping: 'pnrBlitz', 'double-teaming': 'pnrBlitz', 'post-defense': 'postD', 'transition-defense': 'getBack', 'going-over': 'pnrDrop', 'deep-drop': 'pnrDrop', 'at-the-level': 'pnrHedge',
   'show-and-recover': 'pnrHedge', 'late-switch': 'pnrLate', 'switch-and-stay': 'pnrSwitch', 'gap-help': 'iso', 'tag-and-release': 'pnrTag', 'find-a-body': 'getBack', 'hit-and-find': 'glass',
   'crash-the-glass': 'glass', 'floor-balance': 'glass', 'rebound-and-outlet': 'outlet',
   // offensive systems
