@@ -3,6 +3,7 @@ import { auditClip } from '@/engine/motioncheck';
 import { Simulation } from './index';
 import { TEAM_A, TEAM_B } from './rosters';
 import type { DefSystem, OffAction, OffSystem, StartKind } from './core';
+import { planHelp } from '@/brain/rotations';
 type Level = 'rookie' | 'semipro' | 'pro' | 'allstar' | 'superstar' | 'hof';
 
 function sim(o: { defense?: DefSystem; action?: OffAction; offense?: OffSystem; start?: StartKind; seed?: string; level?: Level; levelB?: Level }) {
@@ -275,6 +276,42 @@ describe('zones, junk defenses and zone presses', () => {
       expect(outs, d).toBeGreaterThanOrEqual(8);
       expect(lost, d).toBeGreaterThan(0);
       expect(lost, d).toBeLessThan(N / 2);
+    }
+  });
+});
+
+describe('basketball brain: help and rotations', () => {
+  const keysFor = (action: OffAction, n: number) => Array.from({ length: n }, (_, i) => tasksOf(sim({ action, seed: `rt-${action}-${i}` }).next(), DEF_IDS));
+  it('a drive brings a helper and a second defender who sinks onto the helper’s man', () => {
+    for (const action of ['wingDrive', 'cornerDrive', 'baselineDrive', 'topDrive'] as OffAction[]) {
+      const runs = keysFor(action, 10);
+      expect(runs.filter((k) => k.includes('help') && k.includes('rotate')).length, action).toBeGreaterThanOrEqual(7);
+    }
+  });
+  it('middle drives draw a stunt from one pass away; the strong-side corner stays home', () => {
+    expect(keysFor('topDrive', 10).filter((k) => k.includes('rot-stunt')).length).toBeGreaterThanOrEqual(6);
+    expect(keysFor('wingDrive', 10).filter((k) => k.includes('rot-stay-home')).length).toBeGreaterThanOrEqual(6);
+  });
+  it('the weak side splits two, the sinker closes out on the kick-out, the others X-out', () => {
+    const runs = keysFor('baselineDrive', 24);
+    expect(runs.filter((k) => k.includes('rot-split')).length).toBeGreaterThanOrEqual(12);
+    expect(runs.filter((k) => k.includes('rot-closeout')).length).toBeGreaterThanOrEqual(5);
+    expect(runs.filter((k) => k.includes('rot-xout')).length).toBeGreaterThanOrEqual(5);
+  });
+  it('nobody holds two roles in a help plan, and the helper is not the strong-side corner defender', () => {
+    const man = Object.fromEntries(DEF_IDS.map((d, i) => [d, OFF_IDS[i]]));
+    for (const driver of OFF_IDS) {
+      for (const kind of ['baseline', 'middle'] as const) {
+        const s = sim({ offense: '5out', seed: `rp-${driver}` });
+        const p = planHelp(s.w, man, driver, kind, true)!;
+        expect(p).toBeTruthy();
+        const roles = [p.helper, p.sink, p.split, p.stunt, ...p.stay].filter(Boolean);
+        expect(new Set(roles).size, `${driver} ${kind}`).toBe(roles.length);
+        expect(roles).not.toContain(p.onBall);
+        expect(p.sink).toBeTruthy();
+        // The helper's man and the sinker's man are different players.
+        expect(man[p.sink!]).not.toBe(p.helperMan);
+      }
     }
   });
 });

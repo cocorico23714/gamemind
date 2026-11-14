@@ -9,6 +9,7 @@
  * hedge, blitz, ICE, the zones, half-court pressure, full-court press) changes
  * where those spots are and who does what.
  */
+import { helpSpots, planHelp, planKick, type HelpPlan } from '@/brain/rotations';
 import { directDefense, playOf } from '@/brain/play';
 import { clamp, dist, distToRim } from '@/engine/court';
 import type { Vec2 } from '@/engine/types';
@@ -96,7 +97,9 @@ interface DefBoard {
   /** Junk defenses: chaser → the scorer he guards man-to-man. */
   chase?: Record<string, string>;
   cover?: { kind: 'drop' | 'hedge' | 'blitz' | 'ice' | 'switch'; S: string; SD: string; OD: string; H: string; t0: number };
-  help?: { helper: string; helperMan: string; rotator?: string; t0: number; driver: string };
+  help?: { helper: string; helperMan: string; rotator?: string; t0: number; driver: string; plan?: HelpPlan; before?: Record<string, string> };
+  /** After a kick-out: defenders who took a new man (X-out), until when it is worth saying. */
+  xout?: Record<string, number>;
   scramble?: number; // time it started
   closer?: { d: string; until: number };
   trap?: { a: string; b: string; t0: number };
@@ -230,8 +233,19 @@ export function thinkDefense(w: World) {
   if (H && B.lastHolder && H !== B.lastHolder && B.help) {
     // Kick-out after help: everyone takes the nearest man.
     B.scramble = w.t;
+    const before = B.help.before ?? { ...B.man };
     B.help = undefined;
     B.man = nearestMatch(w, defs, offs, B.man);
+    // The defender who ran at the catch keeps the ball; whoever had it takes his man.
+    const cl = B.closer?.d;
+    if (cl && B.man[cl] !== H) {
+      const other = defs.find((d) => B.man[d.id] === H);
+      if (other) B.man[other.id] = B.man[cl];
+      B.man[cl] = H;
+    }
+    // X-out: everyone who ended up on a new man.
+    B.xout = {};
+    for (const d of defs) if (B.man[d.id] !== before[d.id] && d.id !== cl) B.xout[d.id] = w.t + 2.2;
   }
   if (H) B.lastHolder = H;
   if (B.scramble && w.t - B.scramble > 2.4 && H && distToRim(posA(w, H)) > 6.5) {
@@ -294,6 +308,8 @@ function manD(w: World, B: DefBoard, d: Agent, H: string | null, roles: { low: s
   const me = posA(w, d.id);
   const sys = B.system;
 
+  const xo = (B.xout?.[d.id] ?? 0) > w.t;
+
   // Special jobs first.
   if (B.help?.helper === d.id && H) return helpTask(w, d, H, view.pos(H));
   if (B.help?.rotator === d.id) {
@@ -301,6 +317,13 @@ function manD(w: World, B: DefBoard, d: Agent, H: string | null, roles: { low: s
     const mp = view.pos(m);
     const spot = lerp2(mp, RIM, 0.32);
     return go(w, d, spot, 'ball', { key: 'rotate', vars: { man: short(w, m), helper: short(w, B.help.helper) } }, 'run');
+  }
+  if (B.help?.plan && H) {
+    const plan = B.help.plan;
+    const sp = helpSpots(w, plan, B.man, d.id);
+    // The stunt is one jab at the ball, then straight back to his man.
+    if (sp && sp.key === 'rot-stunt' && w.t - B.help.t0 < 0.7) return go(w, d, sp.to, 'ball', { key: 'rot-stunt', vars: { man: short(w, H), own: short(w, man) } }, 'slide', 'contest');
+    if (sp && sp.key === 'rot-split' && plan.splitMen) return go(w, d, sp.to, 'ball', { key: 'rot-split', vars: { a: short(w, plan.splitMen[0]), b: short(w, plan.splitMen[1]) } }, 'run');
   }
   if (B.trap && (B.trap.a === d.id || B.trap.b === d.id) && H) {
     const hp = posA(w, H);
@@ -345,7 +368,7 @@ function manD(w: World, B: DefBoard, d: Agent, H: string | null, roles: { low: s
         : sys === 'pressure'
           ? { key: 'pressure-ball', vars: { man: short(w, man) } }
           : { key: 'contain', vars: { man: short(w, man), gap: gap.toFixed(1) } };
-    return go(w, d, spot, 'ball', why, beaten ? 'sprint' : 'slide');
+    return go(w, d, spot, 'ball', xo && !beaten ? { key: 'rot-xout', vars: { man: short(w, man) } } : why, beaten ? 'sprint' : 'slide');
   }
 
   // Off the ball: ball–you–man. Close to the ball, deny; far from it, help.
@@ -370,6 +393,11 @@ function manD(w: World, B: DefBoard, d: Agent, H: string | null, roles: { low: s
     spot = lerp2(spot, nailSpot, 0.5 * br.helpDepth);
     why = { key: 'nail', vars: { man: short(w, man) } };
   }
+  // A drive is on and his man is the strong-side corner shooter: he stays attached.
+  if (B.help?.plan?.stay.includes(d.id) && H) {
+    spot = deny;
+    why = { key: 'rot-stay-home', vars: { man: short(w, man), driver: short(w, H) } };
+  } else if (xo) why = { key: 'rot-xout', vars: { man: short(w, man) } };
   // Pressing: pick up full court, nobody behind the ball gets a free catch.
   go(w, d, spot, 'ball', why, dist(me, spot) > 3 ? 'run' : 'slide');
 }
@@ -529,52 +557,13 @@ function driveHelp(w: World, B: DefBoard, defs: Agent[], H: string) {
     B.help = { helper: '', helperMan: '', t0: w.t, driver: H };
     return;
   }
-  const I = toward(hp, RIM, Math.min(2.2, r - 1.0));
   const baseline = Math.abs(hp.x) > 2 && Math.abs(vel.x) < Math.abs(vel.z) * 1.4 && Math.abs(hp.x + vel.x * 0.5) > Math.abs(hp.x) - 0.5;
-  const roles = weakRoles(w, B, defs, hp);
-  let best: Agent | null = null;
-  let bestScore = Infinity;
-  for (const d of defs) {
-    if (d.id === OD?.id) continue;
-    const man = B.man[d.id];
-    if (!man) continue;
-    const p = posA(w, d.id);
-    let s = dist(p, I) / d.vmax;
-    if (roles.low === d.id && baseline) s -= 0.5;
-    if (roles.nail === d.id && !baseline) s -= 0.4;
-    const mp = posA(w, man);
-    // Don't leave a shooter one pass away in the corner.
-    if (Math.abs(mp.x) > 6 && mp.z < 3 && Math.sign(mp.x) === Math.sign(hp.x)) s += 0.8;
-    if (s < bestScore) {
-      bestScore = s;
-      best = d;
-    }
-  }
-  if (!best) return;
-  const helperMan = B.man[best.id];
-  B.help = { helper: best.id, helperMan, t0: w.t, driver: H };
-  callout(w, best.id, { en: 'Help!', fr: 'Aide !' }, 'def');
-  // The next defender sinks to cover the helper's man.
-  if (teamBrain.rotations) {
-    const hm = posA(w, helperMan);
-    let rot: Agent | null = null;
-    let rs = Infinity;
-    for (const d of defs) {
-      if (d.id === OD?.id || d.id === best.id) continue;
-      const m = B.man[d.id];
-      if (!m) continue;
-      // The rotator comes from the weak side top: his own man is farthest from the ball.
-      const s = dist(posA(w, d.id), hm) - dist(posA(w, m), hp) * 0.35;
-      if (s < rs) {
-        rs = s;
-        rot = d;
-      }
-    }
-    if (rot) {
-      B.help.rotator = rot.id;
-      callout(w, rot.id, { en: 'Rotate', fr: 'Rotation' }, 'def');
-    }
-  }
+  // The brain works out the roles: helper, stunt, stay home, sink, split.
+  const plan = planHelp(w, B.man, H, baseline ? 'baseline' : 'middle', teamBrain.rotations);
+  if (!plan) return;
+  B.help = { helper: plan.helper, helperMan: plan.helperMan, rotator: plan.sink, t0: w.t, driver: H, plan, before: { ...B.man } };
+  callout(w, plan.helper, { en: 'Help!', fr: 'Aide !' }, 'def');
+  if (plan.sink) callout(w, plan.sink, { en: 'Rotate', fr: 'Rotation' }, 'def');
   void team;
 }
 
@@ -597,12 +586,23 @@ function closeoutOnFlight(w: World, B: DefBoard, defs: Agent[], offs: Agent[]) {
       }
     }
   }
+  // After help on a drive, the rotation plan says who runs at the catch.
+  let rotation: 'recover' | 'first' | 'second' = 'recover';
+  if (!isZone(B.system) && B.help?.plan) {
+    const k = planKick(w, B.help.plan, B.help.before ?? B.man, to, catchAt);
+    const cd = k && defs.find((x) => x.id === k.closer);
+    if (k && cd) {
+      d = cd;
+      rotation = k.rotation;
+    }
+  }
   if (!d) return;
   const shooter = w.byId[to].def.attrs.three;
   const stop = shooter > 78 ? 0.9 : shooter > 60 ? 1.1 : 1.6;
   const spot = toward(catchAt, RIM, stop);
   B.cover = undefined;
-  go(w, d, spot, catchAt, { key: 'closeout', vars: { man: short(w, to), shooter: shooter > 78 ? 'yes' : 'no' } }, dist(posA(w, d.id), spot) > 2.2 ? 'sprint' : 'slide');
+  const helper = B.help?.helper ? short(w, B.help.helper) : '';
+  go(w, d, spot, catchAt, { key: rotation === 'first' ? 'rot-closeout' : rotation === 'second' ? 'rot-second' : 'closeout', vars: { man: short(w, to), shooter: shooter > 78 ? 'yes' : 'no', helper } }, dist(posA(w, d.id), spot) > 2.2 ? 'sprint' : 'slide');
   // He owns the closeout until just after the catch.
   B.closer = { d: d.id, until: w.ball.t1 + 0.35 };
   if (!isZone(B.system)) B.man[d.id] = to;

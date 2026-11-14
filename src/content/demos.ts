@@ -46,6 +46,11 @@ const RECIPES = {
   cornerDrive: R('5out', 'cornerDrive', 'man', 'set', 'A drive from the corner along the baseline. The low man comes to help and the next defender rotates behind him.', 'Une pénétration du corner le long de la ligne de fond. Le dernier défenseur vient aider et le suivant tourne derrière lui.', ['help'], 'baseline'),
   wingDrive: R('5out', 'wingDrive', 'man', 'set', 'A drive from the wing. Help comes, the ball goes out to a shooter, and a defender runs at him.', 'Une pénétration depuis l’aile. L’aide arrive, le ballon ressort vers un tireur et un défenseur court vers lui.', ['help']),
   topDrive: R('5out', 'topDrive', 'man', 'set', 'A drive down the middle. The defender at the nail steps in; the wings slide to the corners.', 'Une pénétration dans l’axe. Le défenseur au nail intervient ; les ailiers glissent vers les corners.'),
+  rotations: R('5out', 'wingDrive', 'man', 'set', 'Follow the chain. One defender steps in front of the drive, a second drops onto the helper’s man, and when the ball is kicked out that second defender runs at the shooter.', 'Suivez la chaîne. Un défenseur se place devant la pénétration, un deuxième descend sur le joueur de l’aidant, et quand le ballon ressort c’est ce deuxième défenseur qui sort sur le tireur.', ['help', 'rotate', 'rot-closeout']),
+  xOut: R('5out', 'baselineDrive', 'man', 'set', 'After the kick-out, watch who each blue defender picks up: nobody runs back to his original man, each takes the nearest open player.', 'Après la ressortie, regardez qui chaque défenseur bleu récupère : personne ne retourne vers son joueur d’origine, chacun prend le joueur libre le plus proche.', ['rot-closeout', 'rot-xout'], 'baseline'),
+  stunt: R('5out', 'topDrive', 'man', 'set', 'A drive down the middle. The defender one pass away takes one hard step at the ball, then goes straight back to his man: he slows the drive without leaving a shooter.', 'Une pénétration dans l’axe. Le défenseur à une passe fait un pas appuyé vers le ballon, puis revient aussitôt sur son joueur : il ralentit la pénétration sans lâcher un tireur.', ['rot-stunt']),
+  stayHome: R('5out', 'wingDrive', 'man', 'set', 'Watch the blue defender in the ball-side corner. The drive passes right next to him, yet he stays on his shooter: the help comes from the other side.', 'Regardez le défenseur bleu dans le corner côté ballon. La pénétration passe juste à côté de lui, mais il reste sur son tireur : l’aide vient de l’autre côté.', ['rot-stay-home', 'help']),
+  splitTwo: R('5out', 'cornerDrive', 'man', 'set', 'Two blue defenders are on the ball, so the weak side is one short. Watch the defender standing between two red players, ready to run at either.', 'Deux défenseurs bleus sont sur le ballon, donc le côté faible est en infériorité. Regardez le défenseur placé entre deux joueurs rouges, prêt à sortir sur l’un ou l’autre.', ['help', 'rot-split'], 'baseline'),
   baselineDrive: R('5out', 'baselineDrive', 'man', 'set', 'A baseline drive. Watch the weak side: the lowest defender leaves his man to protect the rim.', 'Une pénétration ligne de fond. Regardez le côté faible : le défenseur le plus bas quitte son joueur pour protéger le cercle.', ['help'], 'baseline'),
   fiveOut: R('5out', 'auto', 'man', 'set', 'Five players outside the arc, the paint empty. Each defender guards one player.', 'Cinq joueurs derrière l’arc, la raquette vide. Chaque défenseur garde un joueur.'),
   fourOut: R('4out1in', 'auto', 'man', 'set', 'Four players outside and one big near the basket.', 'Quatre joueurs à l’extérieur et un intérieur près du panier.'),
@@ -160,8 +165,8 @@ const MAP: Record<string, Key> = {
   'stagger-screens': 'stagger', 'slip-screens': 'pnrSlip', dho: 'handoff', 'give-and-go': 'giveGo', isolation: 'iso', 'pick-and-roll': 'pnrDrop', 'pick-and-pop': 'pnrPop', 'post-ups': 'post',
   'offensive-rebounding': 'glass', 'backdoor-cuts': 'topLock', 'basket-cut': 'giveGo', lift: 'baselineDrive', drift: 'topDrive', shake: 'pnrHedge', 'fill-behind': 'wingDrive', 'post-seal': 'post',
   // defensive fundamentals
-  'on-ball-defense': 'iso', 'defensive-stance': 'iso', closeouts: 'wingDrive', 'off-ball-defense': 'fiveOut', 'help-defense': 'cornerDrive', 'weak-side-help': 'baselineDrive', 'help-and-recover': 'wingDrive',
-  'defensive-rotations': 'cornerDrive', tagging: 'pnrTag', 'boxing-out': 'glass', 'screen-navigation': 'pnrDrop', switching: 'pnrSwitch', hedging: 'pnrHedge', 'drop-coverage': 'pnrDrop', blitzing: 'pnrBlitz',
+  'on-ball-defense': 'iso', 'defensive-stance': 'iso', closeouts: 'rotations', 'off-ball-defense': 'fiveOut', 'help-defense': 'cornerDrive', 'weak-side-help': 'baselineDrive', 'help-and-recover': 'stunt',
+  'defensive-rotations': 'rotations', tagging: 'pnrTag', 'boxing-out': 'glass', 'screen-navigation': 'pnrDrop', switching: 'pnrSwitch', hedging: 'pnrHedge', 'drop-coverage': 'pnrDrop', blitzing: 'pnrBlitz',
   trapping: 'pnrBlitz', 'double-teaming': 'pnrBlitz', 'post-defense': 'postD', 'transition-defense': 'getBack', 'going-over': 'pnrDrop', 'deep-drop': 'pnrDrop', 'at-the-level': 'pnrHedge',
   'show-and-recover': 'pnrHedge', 'late-switch': 'pnrLate', 'switch-and-stay': 'pnrSwitch', 'gap-help': 'iso', 'tag-and-release': 'pnrTag', 'find-a-body': 'getBack', 'hit-and-find': 'glass',
   'crash-the-glass': 'glass', 'floor-balance': 'glass', 'rebound-and-outlet': 'outlet',
@@ -173,9 +178,9 @@ const MAP: Record<string, Key> = {
   'man-to-man-defense': 'fiveOut', 'switching-defense': 'staggerSwitch', '2-3-zone': 'zone23', '3-2-zone': 'zone32', '1-2-2-zone': 'zone122', '1-3-1-zone': 'zone131', 'full-court-press': 'press',
   'half-court-press': 'halfPress', 'press-break-systems': 'pressBreak', 'denial-defense': 'deny', 'press-break-inbound': 'press',
   // advanced tactics
-  mismatches: 'pnrSwitch', 'advantage-creation': 'topDrive', 'numerical-advantages': 'steal', 'low-man-responsibilities': 'baselineDrive', 'nail-help': 'topDrive', 'x-out-rotations': 'cornerDrive',
+  mismatches: 'pnrSwitch', 'advantage-creation': 'topDrive', 'numerical-advantages': 'steal', 'low-man-responsibilities': 'baselineDrive', 'nail-help': 'stunt', 'x-out-rotations': 'xOut', 'stunt': 'stunt', 'strong-side-help': 'stayHome',
   'ice-coverage': 'pnrIce', 'short-rolls': 'pnrBlitz', 'pocket-passes': 'pnrHedge', 'skip-passes': 'pnrTag', 'weak-side-positioning': 'pnrSide', 'advanced-pick-and-roll-coverage': 'pnrHedge',
-  'defensive-scrambling': 'wingDrive', 'rim-protection': 'cornerDrive', 'advanced-defensive-rotations': 'cornerDrive', 'mismatch-hunting': 'pnrSwitch', 'passing-lanes': 'deny',
+  'defensive-scrambling': 'splitTwo', 'rim-protection': 'cornerDrive', 'advanced-defensive-rotations': 'rotations', 'mismatch-hunting': 'pnrSwitch', 'passing-lanes': 'deny',
 };
 
 export const demoFor = (conceptId: string): Demo | undefined => (MAP[conceptId] ? RECIPES[MAP[conceptId]] : undefined);

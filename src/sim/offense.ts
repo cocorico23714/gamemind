@@ -641,9 +641,9 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
   }
   const helpArrived = front && fd < 1.7;
   // Driving into a set helper is where the ball gets stripped: once per drive, worse for weak handlers.
-  if (helpArrived && fd < 1.25 && !dr.stripRolled) {
+  if (helpArrived && fd < 1.25 && rr < 5 && !dr.stripRolled) {
     dr.stripRolled = true;
-    const pStrip = clamp(0.015 + (1 - a.def.attrs.handle / 100) * 0.14 + (front!.def.attrs.perimeterD / 100) * 0.03 * brain(w, front!).contest, 0.02, 0.16);
+    const pStrip = clamp(0.01 + (1 - a.def.attrs.handle / 100) * 0.1 + (front!.def.attrs.perimeterD / 100) * 0.03 * brain(w, front!).contest, 0.02, 0.11);
     if (w.rand() < pStrip) {
       B.drive = undefined;
       strip(w, r, front!.id, { en: `${nameOf(w, front!.id)} strips ${nameOf(w, a.id)} on the drive.`, fr: `${nameOf(w, front!.id)} vole le ballon à ${nameOf(w, a.id)} sur la pénétration.` });
@@ -672,7 +672,8 @@ function driving(w: World, r: Recorder, a: Agent, dr: NonNullable<OffBoard['driv
   if (helpArrived) {
     // Help came: find the man it left. Or float it over a big, or stop and pop.
     const opts = handlerOptions(w, a, { drive: -0.6, hold: -0.3 });
-    const passes = opts.filter((o) => o.kind === 'pass').sort((x, y) => y.ev - x.ev);
+    // A defender stunting or recovering in the lane: that pass is not the one to throw.
+    const passes = opts.filter((o) => o.kind === 'pass' && parseFloat(String(o.why.vars?.risk ?? '0')) <= 0.22).sort((x, y) => y.ev - x.ev);
     const big = front!.def.heightCm > 203;
     if (rr < 4.4 && rr > 2.3 && big && a.def.attrs.mid > 70 && w.rand() < 0.45) {
       callout(w, a.id, { en: 'Floater', fr: 'Floater' }, 'off');
