@@ -26,7 +26,7 @@ export const RIM = COURT.rim; // in the attack frame
 export type Side = 'A' | 'B';
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A');
 
-export type DefSystem = 'man' | 'switch' | 'drop' | 'hedge' | 'blitz' | 'ice' | 'zone23' | 'zone32' | 'zone131' | 'zone122' | 'pressure' | 'press';
+export type DefSystem = 'man' | 'switch' | 'drop' | 'hedge' | 'blitz' | 'ice' | 'zone23' | 'zone32' | 'zone131' | 'zone122' | 'zone212' | 'zone113' | 'zoneBox1' | 'zoneDiamond1' | 'zoneTri2' | 'press221' | 'press1211' | 'pressure' | 'press';
 export type OffSystem = '5out' | '4out1in' | '3out2in' | 'horns' | 'motion';
 export type OffAction =
   | 'auto'

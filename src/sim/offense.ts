@@ -1176,7 +1176,7 @@ function inbound(w: World, r: Recorder, offs: Agent[]) {
   const ballSpot = S(0.3, 27.0);
   const out = S(1.0, 28.35);
   const receive = S(-2.6, 24.6);
-  const pressed = w.cfg.teams[w.offense === 'A' ? 'B' : 'A'].defense === 'press';
+  const pressed = ['press', 'press221', 'press1211'].includes(w.cfg.teams[w.offense === 'A' ? 'B' : 'A'].defense);
   B.inboundStep = B.inboundStep ?? 0;
   if (B.inboundStep === 0) {
     go(w, ib, ballSpot, 'ball', { key: 'inbound-get' }, 'run');

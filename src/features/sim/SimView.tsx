@@ -33,8 +33,15 @@ const DEF_NAMES: Record<DefSystem, { en: string; fr: string }> = {
   zone32: ZONES.zone32.name,
   zone131: ZONES.zone131.name,
   zone122: ZONES.zone122.name,
+  zone212: ZONES.zone212.name,
+  zone113: ZONES.zone113.name,
+  zoneBox1: ZONES.zoneBox1.name,
+  zoneDiamond1: ZONES.zoneDiamond1.name,
+  zoneTri2: ZONES.zoneTri2.name,
   pressure: { en: 'Half-court pressure', fr: 'Pression demi-terrain' },
   press: { en: 'Full-court press', fr: 'Pressing tout terrain' },
+  press221: { en: '2-2-1 zone press', fr: 'Presse de zone 2-2-1' },
+  press1211: { en: '1-2-1-1 diamond press', fr: 'Presse losange 1-2-1-1' },
 };
 const START_NAMES: Record<StartKind, { en: string; fr: string }> = {
   set: { en: 'Half-court set', fr: 'Attaque placée' },

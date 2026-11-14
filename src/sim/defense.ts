@@ -18,6 +18,7 @@ import {
   ballA,
   brain,
   callout,
+  say,
   dot,
   holder,
   len,
@@ -34,7 +35,7 @@ import {
   type Why,
   type World,
 } from './core';
-import { ZONES, zoneSlots, zoneSpot, type ZoneId } from './zones';
+import { CHASE, ZONES, zoneSlots, zoneSpot, type ZoneId } from './zones';
 
 /* ---------------- perception with a delay ---------------- */
 
@@ -86,6 +87,12 @@ interface DefBoard {
   man: Record<string, string>; // defender → offensive player
   home: Record<string, string>;
   zone?: Record<string, string>; // defender → zone slot
+  /** Zone press: on from the inbound until the ball crosses half court; who plays which line. */
+  pressOn?: boolean;
+  pressSlots?: Record<string, string>;
+  pressTrap?: number;
+  /** Junk defenses: chaser → the scorer he guards man-to-man. */
+  chase?: Record<string, string>;
   cover?: { kind: 'drop' | 'hedge' | 'blitz' | 'ice' | 'switch'; S: string; SD: string; OD: string; H: string; t0: number };
   help?: { helper: string; helperMan: string; rotator?: string; t0: number; driver: string };
   scramble?: number; // time it started
@@ -127,11 +134,11 @@ function initBoard(w: World) {
   }
   if (isZone(b.system) && !b.zone) {
     const defs = w.agents.filter((a) => a.side === side);
-    b.zone = zoneSlots(b.system as ZoneId, defs.map((d) => ({ id: d.id, pos: d.def.pos, heightCm: d.def.heightCm })));
+    b.zone = zoneSlots(b.system as ZoneId, defs.map((d) => ({ id: d.id, pos: d.def.pos, heightCm: d.def.heightCm, perimeterD: d.def.attrs.perimeterD })));
   }
 }
 
-const isZone = (s: DefSystem) => s === 'zone23' || s === 'zone32' || s === 'zone131' || s === 'zone122';
+const isZone = (s: DefSystem) => s.startsWith('zone');
 
 /** Greedy matching by distance: the scramble rule ("take the closest man, talk"). */
 function nearestMatch(w: World, defs: Agent[], offs: Agent[], prefer?: Record<string, string>): Record<string, string> {
@@ -166,6 +173,19 @@ export function thinkDefense(w: World) {
   const offs = w.agents.filter((a) => a.side === w.offense);
   const H = holder(w);
   const ball = ballA(w);
+
+  // Zone press: set up on the inbound, played until the ball crosses half court.
+  if (B.system === 'press221' || B.system === 'press1211') {
+    if (w.phase === 'inbound') B.pressOn = true;
+    if (B.pressOn && (ball.z < 13.4 || w.ball.mode === 'shot' || w.ball.mode === 'loose')) {
+      B.pressOn = false;
+      if (ball.z < 13.4) say(w, { en: 'The press is broken: everyone sprints back and finds a man.', fr: 'La presse est cassée : tout le monde se replie et prend un joueur.' }, 'def');
+    }
+    if (B.pressOn) {
+      zonePress(w, B, defs, H, ball);
+      return;
+    }
+  }
 
   // Transition: retreat, protect the rim, stop the ball, match up.
   const offPhase = w.phase;
@@ -567,7 +587,12 @@ function closeoutOnFlight(w: World, B: DefBoard, defs: Agent[], offs: Agent[]) {
     // The zone slot whose area the catch is in takes it.
     for (const x of defs) {
       const slot = B.zone[x.id];
-      if (slot && zoneSpot(B.system as ZoneId, slot, catchAt).guard) d = x;
+      if (slot && slot !== CHASE && zoneSpot(B.system as ZoneId, slot, catchAt).guard) d = x;
+      // A chaser always takes his own man.
+      if (slot === CHASE && B.chase?.[x.id] === to) {
+        d = x;
+        break;
+      }
     }
   }
   if (!d) return;
@@ -628,6 +653,19 @@ function zoneD(w: World, B: DefBoard, defs: Agent[]) {
     if (B.closer && B.closer.d === d.id && w.t < B.closer.until) continue;
     const slot = B.zone?.[d.id];
     if (!slot) continue;
+    if (slot === CHASE) {
+      // Box-and-one, diamond-and-one, triangle-and-two: he follows one scorer everywhere.
+      if (!B.chase) {
+        const scorers = w.agents.filter((o) => o.side === w.offense).sort((a, b) => b.def.attrs.three * 0.6 + b.def.attrs.mid * 0.4 - (a.def.attrs.three * 0.6 + a.def.attrs.mid * 0.4));
+        const chasers = defs.filter((x) => B.zone?.[x.id] === CHASE);
+        B.chase = Object.fromEntries(chasers.map((x, i) => [x.id, scorers[i].id]));
+      }
+      const target = B.chase[d.id];
+      const tp = posA(w, target);
+      if (H === target) go(w, d, toward(tp, RIM, 0.9), 'ball', { key: 'junk-chase-ball', vars: { man: short(w, target), zone: ZONES[zone].name.en, zonefr: ZONES[zone].name.fr } }, 'slide');
+      else go(w, d, toward(tp, ballAt, 0.75), tp, { key: 'junk-deny', vars: { man: short(w, target), zone: ZONES[zone].name.en, zonefr: ZONES[zone].name.fr } }, dist(posA(w, d.id), tp) > 2 ? 'sprint' : 'run');
+      continue;
+    }
     const z = zoneSpot(zone, slot, ballAt);
     let spot = z.at;
     let why: Why = { key: 'zone-shift', vars: { zone: ZONES[zone].name.en, zonefr: ZONES[zone].name.fr, slot } };
@@ -691,6 +729,81 @@ function trapLogic(w: World, B: DefBoard, defs: Agent[], H: string, pressing: bo
   const m = nearestMatch(w, others, offs);
   for (const d of others) if (m[d.id]) B.man[d.id] = m[d.id];
   void freeMan;
+}
+
+/* ---------------- zone presses ---------------- */
+
+/**
+ * 2-2-1 and 1-2-1-1 zone presses. Shape first: lines of defenders between the ball and
+ * the basket, the ball steered toward a sideline. Then the trap: the ball-side front man
+ * and the next man close on the dribbler near the sideline, while the others rotate to
+ * the nearest passes and the last man protects the rim.
+ */
+function zonePress(w: World, B: DefBoard, defs: Agent[], H: string | null, ball: Vec2) {
+  const diamond = B.system === 'press1211';
+  const name = diamond ? { en: '1-2-1-1 press', fr: 'presse 1-2-1-1' } : { en: '2-2-1 press', fr: 'presse 2-2-1' };
+  if (!B.pressSlots) {
+    const order = [...defs].sort((a, b) => a.def.heightCm - b.def.heightCm);
+    const slots = diamond ? ['P', 'W1', 'W2', 'I', 'S'] : ['F1', 'F2', 'M1', 'M2', 'S'];
+    B.pressSlots = Object.fromEntries(order.map((d, i) => [d.id, slots[i]]));
+    say(w, { en: `Blue sets its ${name.en}.`, fr: `Les Bleus installent leur ${name.fr}.` }, 'def');
+  }
+  const by = (slot: string) => defs.find((d) => B.pressSlots![d.id] === slot)!;
+  const bs = Math.sign(ball.x) || 1;
+  const hp = H ? posA(w, H) : ball;
+  const vars = { press: name.en, pressfr: name.fr, man: H ? short(w, H) : '' };
+  const G = (d: Agent, to: Vec2, key: string, gait: Task['gait'] = 'run') => go(w, d, to, 'ball', { key, vars }, gait);
+  // Trap: the dribbler is near a sideline (or, in the diamond, caught in the corner off the inbound).
+  const dribbling = !!H && w.ball.mode === 'held';
+  const nearSide = Math.abs(hp.x) > 4.6;
+  // 2-2-1: trap on the sideline, or when the dribbler reaches the second line near half court.
+  const wantTrap = dribbling && (diamond ? nearSide || hp.z > 24.5 : (nearSide && hp.z < 23.5) || hp.z < 17.4);
+  if (wantTrap && B.pressTrap === undefined) {
+    B.pressTrap = w.t;
+    callout(w, (diamond ? by('P') : by('M1')).id, { en: 'Trap!', fr: 'Prise à deux !' }, 'def');
+  }
+  if (!dribbling) B.pressTrap = undefined;
+  const trapping = B.pressTrap !== undefined;
+  if (diamond) {
+    const [P, W1, W2, I, S] = [by('P'), by('W1'), by('W2'), by('I'), by('S')];
+    const wBall = posA(w, W1.id).x * bs > posA(w, W2.id).x * bs ? W1 : W2;
+    const wWeak = wBall === W1 ? W2 : W1;
+    if (trapping) {
+      G(P, { x: hp.x - bs * 0.75, z: hp.z - 0.35 }, 'zp-trap', 'sprint');
+      G(wBall, { x: hp.x + bs * 0.1, z: hp.z - 1.0 }, 'zp-trap', 'sprint');
+      G(wWeak, { x: -bs * 0.4, z: hp.z - 2.6 }, 'zp-intercept');
+      G(I, { x: bs * 5.4, z: Math.max(14, hp.z - 5.5) }, 'zp-intercept');
+      G(S, { x: bs * 0.8, z: 7 }, 'zp-safety');
+    } else {
+      G(P, toward(hp, { x: -bs * 1.0, z: hp.z - 6 }, 1.5), 'zp-steer', 'slide');
+      G(wBall, { x: bs * 4.6, z: clamp(ball.z - 3.2, 15, 24.5) }, 'zp-front');
+      G(wWeak, { x: -bs * 3.2, z: clamp(ball.z - 3.2, 15, 24.5) }, 'zp-front');
+      G(I, { x: bs * 1.4, z: clamp(ball.z - 8, 13.6, 17) }, 'zp-middle');
+      G(S, { x: bs * 0.5, z: 7.5 }, 'zp-safety');
+    }
+    return;
+  }
+  const [F1, F2, M1, M2, S] = [by('F1'), by('F2'), by('M1'), by('M2'), by('S')];
+  const fBall = posA(w, F1.id).x * bs > posA(w, F2.id).x * bs ? F1 : F2;
+  const fWeak = fBall === F1 ? F2 : F1;
+  const mBall = posA(w, M1.id).x * bs > posA(w, M2.id).x * bs ? M1 : M2;
+  const mWeak = mBall === M1 ? M2 : M1;
+  const zf = clamp(ball.z - 3.0, 15.5, 24);
+  const zm = clamp(ball.z - 8, 13.4, 18);
+  if (trapping) {
+    G(fBall, { x: hp.x - bs * 0.75, z: hp.z + 0.1 }, 'zp-trap', 'sprint');
+    G(mBall, { x: hp.x + bs * 0.05, z: hp.z - 1.0 }, 'zp-trap', 'sprint');
+    G(fWeak, { x: -bs * 0.2, z: hp.z - 1.8 }, 'zp-intercept');
+    G(mWeak, { x: bs * 3.4, z: Math.max(13, hp.z - 6) }, 'zp-intercept');
+    G(S, { x: bs * 1.2, z: 6.5 }, 'zp-safety');
+  } else {
+    // Steer: the ball-side front man shades the middle so the dribbler goes to the sideline.
+    G(fBall, H ? { x: hp.x - bs * 1.0, z: hp.z - 1.7 } : { x: bs * 2.4, z: zf }, H ? 'zp-steer' : 'zp-front', 'slide');
+    G(fWeak, { x: -bs * 1.6, z: zf }, 'zp-front');
+    G(mBall, { x: bs * 5.5, z: zm }, 'zp-middle');
+    G(mWeak, { x: -bs * 0.9, z: zm }, 'zp-middle');
+    G(S, { x: bs * 0.6, z: Math.max(4, zm - 7.5) }, 'zp-safety');
+  }
 }
 
 /* ---------------- transition defense ---------------- */

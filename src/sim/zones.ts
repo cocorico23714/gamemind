@@ -6,12 +6,14 @@
  */
 import type { Vec2 } from '@/engine/types';
 
-export type ZoneId = 'zone23' | 'zone32' | 'zone131' | 'zone122';
+export type ZoneId = 'zone23' | 'zone32' | 'zone131' | 'zone122' | 'zone212' | 'zone113' | 'zoneBox1' | 'zoneDiamond1' | 'zoneTri2';
 
 interface ZoneTable {
   name: { en: string; fr: string };
   /** Slots in order: the first ones are the top of the zone, the last ones the back line. */
   slots: string[];
+  /** Junk defenses: how many defenders leave the zone to guard a scorer man-to-man. */
+  chasers?: number;
   /** Mirror partner of each slot when the ball goes to the other side. */
   mirror: Record<string, string>;
   /** Key ball spot → (slot → position), plus which slot takes the ball. */
@@ -73,15 +75,90 @@ export const ZONES: Record<ZoneId, ZoneTable> = {
       high: { ball: P(0, 6), ballGuard: 'T', at: { T: [0, 5.2], RU: [2.4, 6.0], LU: [-2.4, 6.0], RD: [1.6, 2.8], LD: [-1.6, 2.8] } },
     },
   },
+  zone212: {
+    name: { en: '2-1-2 zone', fr: 'zone 2-1-2' },
+    slots: ['RG', 'LG', 'RB', 'LB', 'M'],
+    mirror: { RG: 'LG', LG: 'RG', RB: 'LB', LB: 'RB', M: 'M' },
+    spots: {
+      top: { ball: P(0, 8.6), ballGuard: 'RG', at: { RG: [0.6, 7.5], LG: [-2.0, 6.8], M: [0, 4.6], RB: [2.6, 2.6], LB: [-2.6, 2.6] } },
+      slot: { ball: P(3, 8.2), ballGuard: 'RG', at: { RG: [2.5, 7.3], LG: [-0.6, 6.4], M: [0.8, 4.6], RB: [3.2, 2.8], LB: [-2.0, 2.4] } },
+      wing: { ball: P(5.4, 6), ballGuard: 'RG', at: { RG: [4.4, 5.5], LG: [0.8, 5.8], M: [2.0, 4.2], RB: [4.2, 2.4], LB: [-1.0, 2.2] } },
+      corner: { ball: P(6.8, 1.2), ballGuard: 'RB', at: { RB: [6.0, 1.6], RG: [4.2, 4.4], M: [2.6, 2.4], LG: [0.8, 5.2], LB: [-0.6, 2.0] } },
+      post: { ball: P(2.2, 2.2), ballGuard: 'RB', at: { RB: [2.4, 1.6], M: [1.6, 3.2], RG: [3.0, 4.4], LG: [0, 5.2], LB: [-0.8, 2.0] } },
+      high: { ball: P(0, 6), ballGuard: 'M', at: { M: [0, 5.0], RG: [1.4, 6.9], LG: [-1.4, 6.9], RB: [2.2, 2.8], LB: [-2.2, 2.8] } },
+    },
+  },
+  zone113: {
+    name: { en: '1-1-3 zone', fr: 'zone 1-1-3' },
+    slots: ['T', 'H', 'RB', 'LB', 'C'],
+    mirror: { T: 'T', H: 'H', RB: 'LB', LB: 'RB', C: 'C' },
+    spots: {
+      top: { ball: P(0, 8.6), ballGuard: 'T', at: { T: [0, 7.8], H: [0, 5.6], RB: [3.2, 2.8], C: [0, 2.4], LB: [-3.2, 2.8] } },
+      slot: { ball: P(3, 8.2), ballGuard: 'T', at: { T: [2.4, 7.4], H: [0.9, 5.5], RB: [3.8, 3.0], C: [0.8, 2.4], LB: [-2.4, 2.6] } },
+      wing: { ball: P(5.4, 6), ballGuard: 'T', at: { T: [4.5, 5.6], H: [1.8, 5.0], RB: [4.6, 2.6], C: [1.6, 2.2], LB: [-1.2, 2.2] } },
+      corner: { ball: P(6.8, 1.2), ballGuard: 'RB', at: { RB: [6.0, 1.6], T: [4.4, 4.6], H: [2.0, 4.2], C: [2.6, 1.6], LB: [-0.6, 2.0] } },
+      post: { ball: P(2.2, 2.2), ballGuard: 'C', at: { C: [2.3, 1.6], RB: [3.6, 2.4], H: [1.6, 4.0], T: [2.8, 5.4], LB: [-0.8, 2.2] } },
+      high: { ball: P(0, 6), ballGuard: 'H', at: { H: [0, 5.0], T: [0, 7.2], RB: [2.4, 2.8], C: [0, 2.6], LB: [-2.4, 2.8] } },
+    },
+  },
+  zoneBox1: {
+    name: { en: 'Box-and-one', fr: 'Box-and-one' },
+    chasers: 1,
+    slots: ['RU', 'LU', 'RD', 'LD'],
+    mirror: { RU: 'LU', LU: 'RU', RD: 'LD', LD: 'RD' },
+    spots: {
+      top: { ball: P(0, 8.6), ballGuard: 'RU', at: { RU: [1.0, 6.6], LU: [-1.6, 6.2], RD: [2.2, 2.6], LD: [-2.2, 2.6] } },
+      slot: { ball: P(3, 8.2), ballGuard: 'RU', at: { RU: [2.6, 6.8], LU: [-0.6, 6.0], RD: [2.8, 2.6], LD: [-1.6, 2.4] } },
+      wing: { ball: P(5.4, 6), ballGuard: 'RU', at: { RU: [4.4, 5.5], LU: [0.6, 5.4], RD: [3.6, 2.4], LD: [-0.4, 2.2] } },
+      corner: { ball: P(6.8, 1.2), ballGuard: 'RD', at: { RD: [6.0, 1.6], RU: [4.0, 4.2], LD: [1.6, 1.8], LU: [0.4, 4.8] } },
+      post: { ball: P(2.2, 2.2), ballGuard: 'RD', at: { RD: [2.4, 1.6], LD: [0.8, 2.0], RU: [2.8, 4.2], LU: [0, 4.8] } },
+      high: { ball: P(0, 6), ballGuard: 'RU', at: { RU: [0.4, 5.2], LU: [-1.2, 5.6], RD: [1.8, 2.8], LD: [-1.8, 2.8] } },
+    },
+  },
+  zoneDiamond1: {
+    name: { en: 'Diamond-and-one', fr: 'Diamond-and-one' },
+    chasers: 1,
+    slots: ['T', 'RW', 'LW', 'B'],
+    mirror: { T: 'T', RW: 'LW', LW: 'RW', B: 'B' },
+    spots: {
+      top: { ball: P(0, 8.6), ballGuard: 'T', at: { T: [0, 7.4], RW: [3.0, 5.0], LW: [-3.0, 5.0], B: [0, 2.4] } },
+      slot: { ball: P(3, 8.2), ballGuard: 'T', at: { T: [2.3, 7.2], RW: [3.6, 4.8], LW: [-2.0, 4.8], B: [0.8, 2.4] } },
+      wing: { ball: P(5.4, 6), ballGuard: 'RW', at: { RW: [4.6, 5.4], T: [1.8, 6.6], LW: [-0.8, 4.2], B: [2.4, 2.2] } },
+      corner: { ball: P(6.8, 1.2), ballGuard: 'B', at: { B: [6.0, 1.6], RW: [4.6, 3.6], T: [1.4, 5.6], LW: [0.2, 2.6] } },
+      post: { ball: P(2.2, 2.2), ballGuard: 'B', at: { B: [2.4, 1.6], RW: [3.4, 3.8], T: [0.8, 5.6], LW: [-0.6, 2.6] } },
+      high: { ball: P(0, 6), ballGuard: 'T', at: { T: [0, 5.2], RW: [2.4, 4.6], LW: [-2.4, 4.6], B: [0, 2.4] } },
+    },
+  },
+  zoneTri2: {
+    name: { en: 'Triangle-and-two', fr: 'Triangle-and-two' },
+    chasers: 2,
+    slots: ['T', 'RD', 'LD'],
+    mirror: { T: 'T', RD: 'LD', LD: 'RD' },
+    spots: {
+      top: { ball: P(0, 8.6), ballGuard: 'T', at: { T: [0, 6.4], RD: [2.2, 2.8], LD: [-2.2, 2.8] } },
+      slot: { ball: P(3, 8.2), ballGuard: 'T', at: { T: [1.8, 6.4], RD: [2.8, 2.8], LD: [-1.6, 2.6] } },
+      wing: { ball: P(5.4, 6), ballGuard: 'T', at: { T: [3.6, 5.2], RD: [3.4, 2.6], LD: [-0.4, 2.4] } },
+      corner: { ball: P(6.8, 1.2), ballGuard: 'RD', at: { RD: [5.8, 1.7], T: [2.6, 4.2], LD: [0.8, 2.0] } },
+      post: { ball: P(2.2, 2.2), ballGuard: 'RD', at: { RD: [2.4, 1.6], LD: [0.6, 2.0], T: [1.6, 4.4] } },
+      high: { ball: P(0, 6), ballGuard: 'T', at: { T: [0, 5.2], RD: [1.8, 2.8], LD: [-1.8, 2.8] } },
+    },
+  },
 };
 
+/** The slot name of a defender who leaves the zone to chase a scorer. */
+export const CHASE = 'CHASE';
+
 /** Which zone slot each player takes: guards up top, bigs at the back. */
-export function zoneSlots(zone: ZoneId, ids: { id: string; pos: string; heightCm: number }[]): Record<string, string> {
+export function zoneSlots(zone: ZoneId, ids: { id: string; pos: string; heightCm: number; perimeterD?: number }[]): Record<string, string> {
   const z = ZONES[zone];
-  const order = [...ids].sort((a, b) => a.heightCm - b.heightCm);
   const out: Record<string, string> = {};
+  // Junk defenses: the best perimeter defenders chase; the others form the zone.
+  const chasers = [...ids].sort((a, b) => (b.perimeterD ?? 0) - (a.perimeterD ?? 0)).slice(0, z.chasers ?? 0);
+  for (const c of chasers) out[c.id] = CHASE;
+  const order = ids.filter((p) => !out[p.id]).sort((a, b) => a.heightCm - b.heightCm);
   // Smallest players take the first slots (top of the zone), tallest the back.
-  const preferred = zone === 'zone23' ? ['RG', 'LG', 'RF', 'LF', 'C'] : zone === 'zone32' ? ['P', 'RW', 'LW', 'RB', 'LB'] : zone === 'zone131' ? ['T', 'RW', 'LW', 'B', 'M'] : ['T', 'RU', 'LU', 'RD', 'LD'];
+  const known = zone === 'zone23' ? ['RG', 'LG', 'RF', 'LF', 'C'] : zone === 'zone32' ? ['P', 'RW', 'LW', 'RB', 'LB'] : zone === 'zone131' ? ['T', 'RW', 'LW', 'B', 'M'] : ['T', 'RU', 'LU', 'RD', 'LD'];
+  const preferred = zone === 'zone23' || zone === 'zone32' || zone === 'zone131' || zone === 'zone122' ? known : z.slots;
   order.forEach((p, i) => (out[p.id] = preferred[i] ?? z.slots[i]));
   return out;
 }

@@ -22,7 +22,7 @@ const DEF_IDS = ['b1', 'b2', 'b3', 'b4', 'b5'];
 const OFF_IDS = ['a1', 'a2', 'a3', 'a4', 'a5'];
 
 describe('5-on-5 simulator', () => {
-  const DEFS: DefSystem[] = ['man', 'switch', 'drop', 'hedge', 'blitz', 'ice', 'zone23', 'zone32', 'zone131', 'zone122', 'pressure', 'press'];
+  const DEFS: DefSystem[] = ['man', 'switch', 'drop', 'hedge', 'blitz', 'ice', 'zone23', 'zone32', 'zone131', 'zone122', 'zone212', 'zone113', 'zoneBox1', 'zoneDiamond1', 'zoneTri2', 'pressure', 'press'];
   it.each(DEFS)('every possession ends cleanly against %s', (d) => {
     const s = sim({ defense: d, seed: `t-${d}` });
     for (let i = 0; i < 3; i++) {
@@ -235,5 +235,29 @@ describe('basketball brain: post play', () => {
     expect(keysOf('duckIn', 'man', 4).has('post-duck-in')).toBe(true);
     const k = keysOf('postSplit', 'man', 6);
     expect(k.has('post-split-screen') && k.has('post-split-cut')).toBe(true);
+  });
+});
+
+describe('zones, junk defenses and zone presses', () => {
+  it('junk defenses: the chaser denies the scorer while the others play zone', () => {
+    for (const d of ['zoneBox1', 'zoneDiamond1', 'zoneTri2'] as DefSystem[]) {
+      const keys = tasksOf(sim({ offense: 'motion', defense: d, seed: `jk-${d}` }).next(), DEF_IDS);
+      expect(keys, d).toContain('junk-deny');
+      expect(keys.some((k) => k.startsWith('zone')), d).toBe(true);
+    }
+  });
+  it('zone presses: shape, trap, then everyone gets back once the ball crosses half court', () => {
+    for (const d of ['press221', 'press1211'] as DefSystem[]) {
+      let traps = 0;
+      for (let i = 0; i < 6; i++) {
+        const p = sim({ defense: d, start: 'madeBasket', seed: `zp-${d}-${i}` }).next();
+        expect(p.result).toBeDefined();
+        expect(auditClip(p.clip).overlaps.length).toBe(0);
+        const keys = tasksOf(p, DEF_IDS);
+        expect(keys).toContain('zp-safety');
+        if (keys.includes('zp-trap')) traps++;
+      }
+      expect(traps, d).toBeGreaterThanOrEqual(3);
+    }
   });
 });
